@@ -1,0 +1,778 @@
+import {
+  BeadItem,
+  ExportQuality,
+  ExportResolutionPreset,
+  ImageColorAdjustments,
+  PatronMaskKey,
+  PatronTemplate,
+  ProjectState,
+  RepeatMode,
+  SavedCustomPattern,
+  ShapeKind,
+} from '../types/studio';
+
+export const DEFAULT_IMAGE_ADJUSTMENTS: ImageColorAdjustments = {
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+  hue: 0,
+};
+
+export interface ShapeDefinition {
+  id: ShapeKind;
+  label: string;
+}
+
+export const SHAPE_CATALOG: ShapeDefinition[] = [
+  { id: 'circle', label: 'Perle ronde' },
+  { id: 'square', label: 'Perle carrée' },
+  { id: 'diamond', label: 'Losange' },
+  { id: 'triangle', label: 'Triangle' },
+  { id: 'cross', label: 'Croix' },
+  { id: 'heart', label: 'Cœur' },
+  { id: 'star', label: 'Étoile' },
+  { id: 'hexagon', label: 'Hexagone' },
+];
+
+export const CURATED_BEAD_PALETTE: string[] = [
+  '#1E3A8A', // Bleu saphir
+  '#2563EB', // Bleu cobalt
+  '#0F766E', // Vert émeraude
+  '#15803D', // Vert forêt
+  '#B91C1C', // Rouge rubis
+  '#D97706', // Ambre doré
+  '#7C2D12', // Bois / Marron
+  '#111827', // Onyx noir
+  '#94A3B8', // Perle argentée
+  '#F8FAFC', // Perle nacrée
+];
+
+export const BACKGROUND_SWATCHES: string[] = [
+  '#FFFFFF',
+  '#F8FAFC',
+  '#F1F5F9',
+  '#EFF6FF',
+  '#ECFDF5',
+  '#FEF3C7',
+  '#FCE7F3',
+  '#1E293B',
+  '#0F172A',
+];
+
+export const PATRON_TEMPLATES: PatronTemplate[] = [
+  {
+    id: 'sac-main-perle',
+    name: 'Sac à main perlé',
+    category: 'accessoire',
+    description: 'Patron complet de sac en perles avec anse supérieure et corps en U.',
+    defaultCols: 12,
+    defaultRows: 12,
+    beadSizeMm: 8,
+    maskKey: 'sac',
+  },
+  {
+    id: 'coeur-perle',
+    name: 'Cœur en perles',
+    category: 'objet',
+    description: 'Gabarit symétrique en forme de cœur pour porte-clés ou pendentif.',
+    defaultCols: 11,
+    defaultRows: 10,
+    beadSizeMm: 6,
+    maskKey: 'coeur',
+  },
+  {
+    id: 'bracelet-manchette',
+    name: 'Bracelet manchette',
+    category: 'bijou',
+    description: 'Bande horizontale de tissage avec extrémités affinées pour fermoir.',
+    defaultCols: 14,
+    defaultRows: 6,
+    beadSizeMm: 4,
+    maskKey: 'bracelet',
+  },
+  {
+    id: 'pochette-rabat',
+    name: 'Pochette à rabat',
+    category: 'accessoire',
+    description: 'Étui rectangulaire surmonté d’un rabat en pointe pour perlage tissé.',
+    defaultCols: 10,
+    defaultRows: 12,
+    beadSizeMm: 6,
+    maskKey: 'pochette',
+  },
+  {
+    id: 'etoile-pendentif',
+    name: 'Étoile décorative',
+    category: 'objet',
+    description: 'Silhouette d’étoile à 5 branches pour suspension ou broche perlée.',
+    defaultCols: 11,
+    defaultRows: 11,
+    beadSizeMm: 5,
+    maskKey: 'etoile',
+  },
+  {
+    id: 'planche-libre',
+    name: 'Grille libre carrée',
+    category: 'libre',
+    description: 'Grille complète sans découpe pour créer librement vos propres formes.',
+    defaultCols: 10,
+    defaultRows: 10,
+    beadSizeMm: 6,
+    maskKey: 'libre',
+  },
+];
+
+export function getTemplateById(id: string): PatronTemplate {
+  return PATRON_TEMPLATES.find((t) => t.id === id) ?? PATRON_TEMPLATES[0];
+}
+
+/**
+ * Determines whether cell (col, row) [1-based] belongs to the object's bead silhouette.
+ */
+export function isPatronCellActive(
+  maskKey: PatronMaskKey,
+  col: number,
+  row: number,
+  gridCols: number,
+  gridRows: number
+): boolean {
+  if (col < 1 || col > gridCols || row < 1 || row > gridRows) return false;
+  if (maskKey === 'libre') return true;
+
+  // Normalized cell centers in [0..1]
+  const u = (col - 0.5) / gridCols;
+  const v = (row - 0.5) / gridRows;
+
+  switch (maskKey) {
+    case 'sac': {
+      // Top arched handle (v < 0.27) + rectangular U-body (v >= 0.27)
+      if (v < 0.27) {
+        const inHandleSpan = u >= 0.28 && u <= 0.72;
+        if (!inHandleSpan) return false;
+        // Top strap bar OR left/right strap pillars
+        const isTopStrap = v <= 0.11;
+        const isLeftStrap = u >= 0.28 && u <= 0.38;
+        const isRightStrap = u >= 0.62 && u <= 0.72;
+        return isTopStrap || isLeftStrap || isRightStrap;
+      }
+      // Body: side margin 1 col on wide grids, chamfered bottom corners
+      const inBodyX = u >= 0.08 && u <= 0.92;
+      if (!inBodyX) return false;
+      const isBottomCorner =
+        v > 0.91 && (u < 0.16 || u > 0.84);
+      return !isBottomCorner;
+    }
+
+    case 'coeur': {
+      // Classic bead-art heart formula in normalized [-1.25..1.25] space
+      const x = (u - 0.5) * 2.45;
+      const y = -(v - 0.45) * 2.45;
+      const eq = Math.pow(x * x + y * y - 1, 3) - x * x * Math.pow(y, 3);
+      return eq <= 0.04;
+    }
+
+    case 'bracelet': {
+      // Tapered clasp ends at leftmost and rightmost columns
+      const isEndCol = u < 1 / gridCols || u > (gridCols - 1) / gridCols;
+      if (isEndCol) {
+        return v >= 0.28 && v <= 0.72;
+      }
+      return v >= 0.12 && v <= 0.88;
+    }
+
+    case 'pochette': {
+      // Triangular flap on top 35%, full body below
+      if (v < 0.35) {
+        const progress = v / 0.35; // 0 at top -> 1 at body
+        const halfWidth = 0.12 + progress * 0.38;
+        return Math.abs(u - 0.5) <= halfWidth;
+      }
+      return u >= 0.08 && u <= 0.92 && v <= 0.94;
+    }
+
+    case 'etoile': {
+      const dx = u - 0.5;
+      const dy = v - 0.52;
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx) + Math.PI / 2;
+      // 5-point star polar radius threshold
+      const starWave = Math.cos(angle * 5);
+      const maxR = 0.27 + 0.19 * Math.max(-0.55, starWave);
+      return dist <= maxR;
+    }
+  }
+}
+
+export function getActivePatronCells(
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number
+): Array<{ col: number; row: number }> {
+  const cells: Array<{ col: number; row: number }> = [];
+  for (let r = 1; r <= gridRows; r++) {
+    for (let c = 1; c <= gridCols; c++) {
+      if (isPatronCellActive(maskKey, c, r, gridCols, gridRows)) {
+        cells.push({ col: c, row: r });
+      }
+    }
+  }
+  return cells;
+}
+
+export interface GridRect {
+  col: number;
+  row: number;
+  colSpan: number;
+  rowSpan: number;
+}
+
+export function doGridRectsOverlap(a: GridRect, b: GridRect): boolean {
+  const aRight = a.col + a.colSpan - 1;
+  const aBottom = a.row + a.rowSpan - 1;
+  const bRight = b.col + b.colSpan - 1;
+  const bBottom = b.row + b.rowSpan - 1;
+
+  return !(
+    aRight < b.col ||
+    a.col > bRight ||
+    aBottom < b.row ||
+    a.row > bBottom
+  );
+}
+
+export interface PlacementCheckResult {
+  ok: boolean;
+  reason?: 'out_of_bounds' | 'inactive_cell' | 'overlap';
+}
+
+export function canPlaceBeadItem(
+  items: BeadItem[],
+  candidate: GridRect,
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number,
+  ignoreId?: string
+): PlacementCheckResult {
+  if (
+    candidate.col < 1 ||
+    candidate.row < 1 ||
+    candidate.col + candidate.colSpan - 1 > gridCols ||
+    candidate.row + candidate.rowSpan - 1 > gridRows
+  ) {
+    return { ok: false, reason: 'out_of_bounds' };
+  }
+
+  for (let r = candidate.row; r < candidate.row + candidate.rowSpan; r++) {
+    for (let c = candidate.col; c < candidate.col + candidate.colSpan; c++) {
+      if (!isPatronCellActive(maskKey, c, r, gridCols, gridRows)) {
+        return { ok: false, reason: 'inactive_cell' };
+      }
+    }
+  }
+
+  for (const existing of items) {
+    if (ignoreId && existing.id === ignoreId) continue;
+    if (doGridRectsOverlap(candidate, existing)) {
+      return { ok: false, reason: 'overlap' };
+    }
+  }
+
+  return { ok: true };
+}
+
+export function findItemAtCell(
+  items: BeadItem[],
+  col: number,
+  row: number
+): BeadItem | null {
+  for (const item of items) {
+    if (
+      col >= item.col &&
+      col < item.col + item.colSpan &&
+      row >= item.row &&
+      row < item.row + item.rowSpan
+    ) {
+      return item;
+    }
+  }
+  return null;
+}
+
+/**
+ * Finds the best unoccupied rectangular slot inside the active patron mask.
+ */
+export function findFreeSlotForBlock(
+  items: BeadItem[],
+  preferredSpanCols: number,
+  preferredSpanRows: number,
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number
+): GridRect | null {
+  const sizesToTry: Array<[number, number]> = [
+    [preferredSpanCols, preferredSpanRows],
+    [2, 2],
+    [1, 1],
+  ];
+
+  const centerCol = Math.ceil(gridCols / 2);
+  const centerRow = Math.ceil(gridRows / 2);
+
+  for (const [spanC, spanR] of sizesToTry) {
+    if (spanC > gridCols || spanR > gridRows) continue;
+    const candidates: Array<{ rect: GridRect; dist: number }> = [];
+
+    for (let r = 1; r <= gridRows - spanR + 1; r++) {
+      for (let c = 1; c <= gridCols - spanC + 1; c++) {
+        const rect: GridRect = { col: c, row: r, colSpan: spanC, rowSpan: spanR };
+        const check = canPlaceBeadItem(items, rect, maskKey, gridCols, gridRows);
+        if (check.ok) {
+          const midC = c + (spanC - 1) / 2;
+          const midR = r + (spanR - 1) / 2;
+          const dist = Math.hypot(midC - centerCol, midR - centerRow);
+          candidates.push({ rect, dist });
+        }
+      }
+    }
+
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => a.dist - b.dist);
+      return candidates[0].rect;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Fills ONLY empty active cells of the patron with a repeating non-overlapping motif.
+ * Existing beads are never overwritten or stacked upon.
+ */
+export function fillEmptyCellsWithMotif(
+  existingItems: BeadItem[],
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number,
+  mode: RepeatMode,
+  shape: ShapeKind,
+  color: string,
+  cellScale = 78
+): { items: BeadItem[]; addedCount: number } {
+  const additions: BeadItem[] = [];
+  const def = SHAPE_CATALOG.find((s) => s.id === shape);
+  const baseName = def ? def.label : 'Perle';
+
+  for (let r = 1; r <= gridRows; r++) {
+    for (let c = 1; c <= gridCols; c++) {
+      if (!isPatronCellActive(maskKey, c, r, gridCols, gridRows)) continue;
+      if (mode === 'brick' && (c + r) % 2 !== 0) continue;
+
+      const occupied = findItemAtCell(existingItems, c, r);
+      if (occupied) continue; // Strict no-overlap rule
+
+      let rotation = 0;
+      if (mode === 'mirror') {
+        const flipX = c % 2 === 0;
+        const flipY = r % 2 === 0;
+        if (flipX && flipY) rotation = 180;
+        else if (flipX) rotation = 90;
+        else if (flipY) rotation = -90;
+      }
+
+      additions.push({
+        id: `bead-${Date.now()}-${r}-${c}-${Math.random().toString(36).slice(2, 6)}`,
+        name: baseName,
+        kind: 'shape',
+        col: c,
+        row: r,
+        colSpan: 1,
+        rowSpan: 1,
+        shape,
+        color,
+        imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+        cellScale,
+        rotation,
+        opacity: 100,
+      });
+    }
+  }
+
+  return {
+    items: [...existingItems, ...additions],
+    addedCount: additions.length,
+  };
+}
+
+export function buildStarterSacBeads(): BeadItem[] {
+  const items: BeadItem[] = [];
+  const cols = 12;
+  const rows = 12;
+
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
+      if (!isPatronCellActive('sac', c, r, cols, rows)) continue;
+
+      // Top handle in warm wood/amber beads
+      if (r <= 3) {
+        items.push({
+          id: `bead-init-${r}-${c}`,
+          name: 'Perle ronde',
+          kind: 'shape',
+          col: c,
+          row: r,
+          colSpan: 1,
+          rowSpan: 1,
+          shape: 'circle',
+          color: '#7C2D12',
+          imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+          cellScale: 80,
+          rotation: 0,
+          opacity: 100,
+        });
+        continue;
+      }
+
+      // Outer border of bag in deep sapphire beads, leaving center empty to customize
+      const isEdge = r === 4 || r === 12 || c === 2 || c === 11;
+      if (isEdge) {
+        items.push({
+          id: `bead-init-${r}-${c}`,
+          name: (c + r) % 2 === 0 ? 'Perle ronde' : 'Losange',
+          kind: 'shape',
+          col: c,
+          row: r,
+          colSpan: 1,
+          rowSpan: 1,
+          shape: (c + r) % 2 === 0 ? 'circle' : 'diamond',
+          color: (c + r) % 2 === 0 ? '#1E3A8A' : '#D97706',
+          imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+          cellScale: 78,
+          rotation: 0,
+          opacity: 100,
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+export const INITIAL_PROJECT_STATE: ProjectState = {
+  templateId: 'sac-main-perle',
+  backgroundColor: '#FFFFFF',
+  gridCols: 12,
+  gridRows: 12,
+  showThreads: true,
+  showGrid: true,
+  items: buildStarterSacBeads(),
+};
+
+export function buildColorFilterString(adj: ImageColorAdjustments): string {
+  return `brightness(${adj.brightness}%) contrast(${adj.contrast}%) saturate(${adj.saturation}%) hue-rotate(${adj.hue}deg)`;
+}
+
+export function areAdjustmentsDefault(adj: ImageColorAdjustments): boolean {
+  return (
+    adj.brightness === DEFAULT_IMAGE_ADJUSTMENTS.brightness &&
+    adj.contrast === DEFAULT_IMAGE_ADJUSTMENTS.contrast &&
+    adj.saturation === DEFAULT_IMAGE_ADJUSTMENTS.saturation &&
+    adj.hue === DEFAULT_IMAGE_ADJUSTMENTS.hue
+  );
+}
+
+/**
+ * Generates an SVG path string centered at (0, 0) within [-size/2, size/2].
+ */
+export function getShapeSvgPath(shape: ShapeKind, size: number): string {
+  const r = size / 2;
+
+  switch (shape) {
+    case 'square': {
+      return `M ${-r} ${-r} L ${r} ${-r} L ${r} ${r} L ${-r} ${r} Z`;
+    }
+    case 'circle': {
+      return `M ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 Z`;
+    }
+    case 'triangle': {
+      const h = r * 0.866;
+      return `M 0 ${(-h).toFixed(2)} L ${r} ${h.toFixed(2)} L ${-r} ${h.toFixed(2)} Z`;
+    }
+    case 'diamond': {
+      return `M 0 ${-r} L ${r * 0.78} 0 L 0 ${r} L ${-r * 0.78} 0 Z`;
+    }
+    case 'cross': {
+      const t = r * 0.34;
+      return [
+        `M ${-t} ${-r}`,
+        `L ${t} ${-r}`,
+        `L ${t} ${-t}`,
+        `L ${r} ${-t}`,
+        `L ${r} ${t}`,
+        `L ${t} ${t}`,
+        `L ${t} ${r}`,
+        `L ${-t} ${r}`,
+        `L ${-t} ${t}`,
+        `L ${-r} ${t}`,
+        `L ${-r} ${-t}`,
+        `L ${-t} ${-t}`,
+        'Z',
+      ].join(' ');
+    }
+    case 'hexagon': {
+      const pts: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i - Math.PI / 2;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(2)} ${py.toFixed(2)}`);
+      }
+      pts.push('Z');
+      return pts.join(' ');
+    }
+    case 'star': {
+      const pts: string[] = [];
+      const inner = r * 0.42;
+      const yBias = r * 0.095;
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : inner;
+        const angle = (Math.PI / 5) * i - Math.PI / 2;
+        const px = Math.cos(angle) * rad;
+        const py = Math.sin(angle) * rad + yBias;
+        pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(2)} ${py.toFixed(2)}`);
+      }
+      pts.push('Z');
+      return pts.join(' ');
+    }
+    case 'heart': {
+      const s = r;
+      const yShift = -s * 0.14;
+      return [
+        `M 0 ${(s * 0.85 + yShift).toFixed(2)}`,
+        `C ${(-s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, ${(-s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, 0 ${(-s * 0.32 + yShift).toFixed(2)}`,
+        `C ${(s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, ${(s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, 0 ${(s * 0.85 + yShift).toFixed(2)}`,
+        'Z',
+      ].join(' ');
+    }
+  }
+}
+
+export function createBeadItem(
+  shape: ShapeKind,
+  color: string,
+  col: number,
+  row: number
+): BeadItem {
+  const def = SHAPE_CATALOG.find((s) => s.id === shape);
+  return {
+    id: `bead-${Date.now()}-${col}-${row}-${Math.random().toString(36).slice(2, 6)}`,
+    name: def ? def.label : 'Perle',
+    kind: 'shape',
+    col,
+    row,
+    colSpan: 1,
+    rowSpan: 1,
+    shape,
+    color,
+    imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+    cellScale: 80,
+    rotation: 0,
+    opacity: 100,
+  };
+}
+
+export function createImageBeadItem(
+  name: string,
+  imageSrc: string,
+  aspectRatio: number,
+  slot: GridRect
+): BeadItem {
+  return {
+    id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: name.replace(/\.[^/.]+$/, '') || 'Image importée',
+    kind: 'image',
+    col: slot.col,
+    row: slot.row,
+    colSpan: slot.colSpan,
+    rowSpan: slot.rowSpan,
+    color: '#1D4ED8',
+    imageSrc,
+    imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+    imageAspectRatio: aspectRatio,
+    cellScale: 92,
+    rotation: 0,
+    opacity: 100,
+  };
+}
+
+export function summarizeBeadInventory(
+  items: BeadItem[]
+): Array<{ key: string; label: string; color: string; shape?: ShapeKind; kind: 'shape' | 'image'; count: number }> {
+  const map = new Map<
+    string,
+    { key: string; label: string; color: string; shape?: ShapeKind; kind: 'shape' | 'image'; count: number }
+  >();
+
+  for (const item of items) {
+    if (item.kind === 'image') {
+      const key = `img-${item.name}`;
+      const cur = map.get(key);
+      if (cur) cur.count += 1;
+      else map.set(key, { key, label: item.name, color: '#1D4ED8', kind: 'image', count: 1 });
+    } else {
+      const shape = item.shape ?? 'circle';
+      const key = `${shape}-${item.color.toLowerCase()}`;
+      const def = SHAPE_CATALOG.find((s) => s.id === shape);
+      const cur = map.get(key);
+      if (cur) cur.count += 1;
+      else {
+        map.set(key, {
+          key,
+          label: def ? def.label : 'Perle',
+          color: item.color,
+          shape,
+          kind: 'shape',
+          count: 1,
+        });
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+// Undo / Redo History Engine
+export interface HistoryState<T> {
+  past: T[];
+  present: T;
+  future: T[];
+}
+
+const MAX_HISTORY_ENTRIES = 40;
+
+export function createHistory<T>(initial: T): HistoryState<T> {
+  return {
+    past: [],
+    present: initial,
+    future: [],
+  };
+}
+
+export function pushHistoryState<T>(
+  history: HistoryState<T>,
+  nextPresent: T
+): HistoryState<T> {
+  const nextPast = [...history.past, history.present];
+  if (nextPast.length > MAX_HISTORY_ENTRIES) {
+    nextPast.shift();
+  }
+  return {
+    past: nextPast,
+    present: nextPresent,
+    future: [],
+  };
+}
+
+export function undoHistoryState<T>(history: HistoryState<T>): HistoryState<T> {
+  if (history.past.length === 0) return history;
+  const previous = history.past[history.past.length - 1];
+  const newPast = history.past.slice(0, -1);
+  return {
+    past: newPast,
+    present: previous,
+    future: [history.present, ...history.future],
+  };
+}
+
+export function redoHistoryState<T>(history: HistoryState<T>): HistoryState<T> {
+  if (history.future.length === 0) return history;
+  const next = history.future[0];
+  const newFuture = history.future.slice(1);
+  return {
+    past: [...history.past, history.present],
+    present: next,
+    future: newFuture,
+  };
+}
+
+export function getExportDimensions(
+  preset: ExportResolutionPreset,
+  gridCols: number,
+  gridRows: number
+): { width: number; height: number; label: string } {
+  const ratio = gridRows / Math.max(1, gridCols);
+  switch (preset) {
+    case 'standard': {
+      const w = 1000;
+      return { width: w, height: Math.round(w * ratio), label: 'Web standard' };
+    }
+    case 'hd': {
+      const w = 2000;
+      return { width: w, height: Math.round(w * ratio), label: 'Haute définition' };
+    }
+    case 'ultra': {
+      const w = 3200;
+      return { width: w, height: Math.round(w * ratio), label: 'Qualité impression' };
+    }
+    case 'a4': {
+      return { width: 2480, height: 3508, label: 'Format A4 (300 DPI)' };
+    }
+  }
+}
+
+export function getExportQualityValue(quality: ExportQuality): number {
+  switch (quality) {
+    case 'standard':
+      return 0.78;
+    case 'high':
+      return 0.92;
+    case 'max':
+      return 1.0;
+  }
+}
+
+const CUSTOM_PATTERNS_STORAGE_KEY = 'atelier_trame_perlage_patterns_v2';
+
+export function loadSavedPatterns(
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): SavedCustomPattern[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(CUSTOM_PATTERNS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomPatternToStorage(
+  name: string,
+  state: ProjectState,
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): SavedCustomPattern[] {
+  const existing = loadSavedPatterns(storage);
+  const newEntry: SavedCustomPattern = {
+    id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: name.trim() || 'Patron de perlage',
+    savedAt: new Date().toISOString(),
+    state: structuredClone(state),
+  };
+  const updated = [newEntry, ...existing];
+  if (storage) {
+    storage.setItem(CUSTOM_PATTERNS_STORAGE_KEY, JSON.stringify(updated));
+  }
+  return updated;
+}
+
+export function deleteCustomPatternFromStorage(
+  id: string,
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): SavedCustomPattern[] {
+  const existing = loadSavedPatterns(storage);
+  const updated = existing.filter((item) => item.id !== id);
+  if (storage) {
+    storage.setItem(CUSTOM_PATTERNS_STORAGE_KEY, JSON.stringify(updated));
+  }
+  return updated;
+}

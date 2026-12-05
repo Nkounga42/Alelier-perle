@@ -1,0 +1,1116 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Crop,
+  Grid3X3,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import {
+  BeadItem,
+  ImageColorAdjustments,
+  PatronMaskKey,
+  ShapeKind,
+} from '../types/studio';
+import {
+  areAdjustmentsDefault,
+  DEFAULT_IMAGE_ADJUSTMENTS,
+  getShapeSvgPath,
+  isPatronCellActive,
+  SHAPE_CATALOG,
+} from '../utils/patternEngine';
+import {
+  clampCropRect,
+  computePixelizedGridFromRgba,
+  CropRect,
+  DEFAULT_CROP_RECT,
+  drawPixelizedMatrixToCanvas,
+  fitCropToAspectRatio,
+  PixelConflictMode,
+  PixelPaletteMode,
+  rasterizeImageToCanvas,
+  sampleCroppedImageRgba,
+} from '../utils/imagePixelizer';
+
+export interface ImportedImageCandidate {
+  fileName: string;
+  dataUrl: string;
+}
+
+interface ImageImportWizardModalProps {
+  candidate: ImportedImageCandidate | null;
+  gridCols: number;
+  gridRows: number;
+  maskKey: PatronMaskKey;
+  defaultBeadShape: ShapeKind;
+  existingItems: BeadItem[];
+  onApplyBeads: (params: {
+    itemsToAdd: BeadItem[];
+    idsToRemove: string[];
+    fileName: string;
+  }) => void;
+  onCancel: () => void;
+}
+
+type WizardStep = 'crop' | 'pixelize';
+type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+
+export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
+  candidate,
+  gridCols,
+  gridRows,
+  maskKey,
+  defaultBeadShape,
+  existingItems,
+  onApplyBeads,
+  onCancel,
+}) => {
+  const [step, setStep] = useState<WizardStep>('crop');
+  const [rasterSource, setRasterSource] = useState<HTMLCanvasElement | null>(
+    null
+  );
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
+    w: 400,
+    h: 400,
+  });
+
+  // Step 1: Crop state
+  const [crop, setCrop] = useState<CropRect>(DEFAULT_CROP_RECT);
+  const cropStageRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    handle: DragHandle;
+    startClientX: number;
+    startClientY: number;
+    startCrop: CropRect;
+  } | null>(null);
+
+  // Step 2: Pixelize state
+  const [targetCols, setTargetCols] = useState<number>(gridCols);
+  const [targetRows, setTargetRows] = useState<number>(gridRows);
+  const [offsetCol, setOffsetCol] = useState<number>(1);
+  const [offsetRow, setOffsetRow] = useState<number>(1);
+  const [beadShape, setBeadShape] = useState<ShapeKind>(defaultBeadShape);
+  const [paletteMode, setPaletteMode] = useState<PixelPaletteMode>('exact');
+  const [ignoreLightBg, setIgnoreLightBg] = useState<boolean>(false);
+  const [conflictMode, setConflictMode] =
+    useState<PixelConflictMode>('empty_only');
+  const [adjustments, setAdjustments] = useState<ImageColorAdjustments>({
+    ...DEFAULT_IMAGE_ADJUSTMENTS,
+  });
+  const pixelCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Reset state whenever a new image candidate opens
+  useEffect(() => {
+    if (!candidate) {
+      setRasterSource(null);
+      return;
+    }
+    setStep('crop');
+    setCrop(DEFAULT_CROP_RECT);
+    setTargetCols(gridCols);
+    setTargetRows(gridRows);
+    setOffsetCol(1);
+    setOffsetRow(1);
+    setBeadShape(defaultBeadShape);
+    setPaletteMode('exact');
+    setIgnoreLightBg(false);
+    setConflictMode('empty_only');
+    setAdjustments({ ...DEFAULT_IMAGE_ADJUSTMENTS });
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const rasterized = rasterizeImageToCanvas(img, candidate.dataUrl);
+      setNaturalSize({
+        w: rasterized.width,
+        h: rasterized.height,
+      });
+      setRasterSource(rasterized.canvas);
+    };
+    img.onerror = () => {
+      setRasterSource(null);
+    };
+    img.src = candidate.dataUrl;
+  }, [candidate, gridCols, gridRows, defaultBeadShape]);
+
+  // Clamp offset if targetCols / targetRows increases
+  useEffect(() => {
+    setOffsetCol((c) => Math.max(1, Math.min(gridCols - targetCols + 1, c)));
+    setOffsetRow((r) => Math.max(1, Math.min(gridRows - targetRows + 1, r)));
+  }, [targetCols, targetRows, gridCols, gridRows]);
+
+  // Step 2 Live Pixelization Result
+  const pixelResult = useMemo(() => {
+    if (!rasterSource || step !== 'pixelize') {
+      return null;
+    }
+    const sampled = sampleCroppedImageRgba(
+      rasterSource,
+      crop,
+      targetCols,
+      targetRows,
+      adjustments
+    );
+    return computePixelizedGridFromRgba({
+      rgba: sampled.rgba,
+      sampleWidth: sampled.sampleWidth,
+      sampleHeight: sampled.sampleHeight,
+      targetCols,
+      targetRows,
+      offsetCol,
+      offsetRow,
+      gridCols,
+      gridRows,
+      maskKey,
+      beadShape,
+      paletteMode,
+      ignoreLightBackground: ignoreLightBg,
+      conflictMode,
+      existingItems,
+    });
+  }, [
+    rasterSource,
+    step,
+    crop,
+    targetCols,
+    targetRows,
+    offsetCol,
+    offsetRow,
+    gridCols,
+    gridRows,
+    maskKey,
+    beadShape,
+    paletteMode,
+    ignoreLightBg,
+    conflictMode,
+    adjustments,
+    existingItems,
+  ]);
+
+  // Paint the live pixelized image canvas whenever matrix changes
+  useEffect(() => {
+    if (step !== 'pixelize' || !pixelResult || !pixelCanvasRef.current) return;
+    drawPixelizedMatrixToCanvas(
+      pixelCanvasRef.current,
+      pixelResult.matrix,
+      true
+    );
+  }, [step, pixelResult]);
+
+  if (!candidate) return null;
+
+  const imageAspect = naturalSize.w / Math.max(1, naturalSize.h);
+  const cropPxW = Math.round(crop.width * naturalSize.w);
+  const cropPxH = Math.round(crop.height * naturalSize.h);
+
+  // Interactive crop pointer handlers
+  const beginCropDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    handle: DragHandle
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      handle,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startCrop: crop,
+    };
+  };
+
+  const moveCropDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    const stage = cropStageRef.current;
+    if (!drag || !stage) return;
+
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dx = (e.clientX - drag.startClientX) / rect.width;
+    const dy = (e.clientY - drag.startClientY) / rect.height;
+    const s = drag.startCrop;
+    const minSize = 0.08;
+
+    if (drag.handle === 'move') {
+      setCrop(
+        clampCropRect(
+          {
+            ...s,
+            x: Math.max(0, Math.min(1 - s.width, s.x + dx)),
+            y: Math.max(0, Math.min(1 - s.height, s.y + dy)),
+          },
+          minSize
+        )
+      );
+      return;
+    }
+
+    let nextX = s.x;
+    let nextY = s.y;
+    let nextW = s.width;
+    let nextH = s.height;
+
+    if (drag.handle === 'nw' || drag.handle === 'sw') {
+      const maxX = s.x + s.width - minSize;
+      nextX = Math.max(0, Math.min(maxX, s.x + dx));
+      nextW = s.x + s.width - nextX;
+    } else {
+      nextW = Math.max(minSize, Math.min(1 - s.x, s.width + dx));
+    }
+
+    if (drag.handle === 'nw' || drag.handle === 'ne') {
+      const maxY = s.y + s.height - minSize;
+      nextY = Math.max(0, Math.min(maxY, s.y + dy));
+      nextH = s.y + s.height - nextY;
+    } else {
+      nextH = Math.max(minSize, Math.min(1 - s.y, s.height + dy));
+    }
+
+    setCrop(
+      clampCropRect(
+        { x: nextX, y: nextY, width: nextW, height: nextH },
+        minSize
+      )
+    );
+  };
+
+  const endCropDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragRef.current = null;
+  };
+
+  const handleFitFullGrid = () => {
+    setTargetCols(gridCols);
+    setTargetRows(gridRows);
+    setOffsetCol(1);
+    setOffsetRow(1);
+  };
+
+  const handleApply = () => {
+    if (!pixelResult) return;
+    onApplyBeads({
+      itemsToAdd: pixelResult.itemsToAdd,
+      idsToRemove: pixelResult.idsToRemove,
+      fileName: candidate.fileName,
+    });
+  };
+
+  // Precompute grid cells for Step 2 preview
+  const previewLookup = new Map<string, string>();
+  if (pixelResult) {
+    for (const cell of pixelResult.previewCells) {
+      if (cell.willPlace && cell.color) {
+        previewLookup.set(`${cell.col}-${cell.row}`, cell.color);
+      }
+    }
+  }
+  const existingMap = new Map<string, BeadItem>();
+  for (const item of existingItems) {
+    for (let r = item.row; r < item.row + item.rowSpan; r++) {
+      for (let c = item.col; c < item.col + item.colSpan; c++) {
+        existingMap.set(`${c}-${r}`, item);
+      }
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-wizard-title"
+      className="fixed inset-0 z-[60] bg-[#0F172A]/60 flex items-center justify-center p-2.5 sm:p-5"
+    >
+      <div className="bg-white border border-[#E2E5EB] rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Top Header + 2-Step Progress */}
+        <div className="px-4 sm:px-5 py-3 border-b border-[#E2E5EB] flex items-center justify-between gap-3 bg-white shrink-0">
+          <div className="min-w-0 flex-1">
+            <h2
+              id="import-wizard-title"
+              className="font-display text-sm sm:text-lg font-semibold text-[#14181F] truncate"
+            >
+              {step === 'crop'
+                ? 'Rogner l’image importée'
+                : 'Pixeliser pour la grille de perlage'}
+            </h2>
+            <p className="text-xs text-[#64748B] truncate">
+              {step === 'crop'
+                ? `Étape 1 sur 2 · « ${candidate.fileName} »`
+                : `Étape 2 sur 2 · Grille ${gridCols} × ${gridRows} cases`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {/* Step Indicator */}
+            <div className="hidden sm:flex items-center gap-4 text-xs border-r border-[#E2E5EB] pr-4">
+              <button
+                type="button"
+                onClick={() => setStep('crop')}
+                className={`inline-flex items-center gap-1.5 py-1 border-b-2 font-medium transition-colors ${
+                  step === 'crop'
+                    ? 'border-[#1D4ED8] text-[#1D4ED8]'
+                    : 'border-transparent text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>1. Rogner</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => rasterSource && setStep('pixelize')}
+                disabled={!rasterSource}
+                className={`inline-flex items-center gap-1.5 py-1 border-b-2 font-medium transition-colors disabled:opacity-40 ${
+                  step === 'pixelize'
+                    ? 'border-[#1D4ED8] text-[#1D4ED8]'
+                    : 'border-transparent text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>2. Pixeliser</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Fermer l'assistant d'importation"
+              className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Main Body: Left Preview Stage + Right Settings Sidebar */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+          {/* Left Preview Workspace */}
+          <div className="shrink-0 lg:flex-1 drafting-mat p-4 sm:p-6 flex flex-col items-center justify-center lg:overflow-auto">
+            {step === 'crop' ? (
+              <div className="flex flex-col items-center gap-2.5 max-w-full">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 w-full text-[11px] text-[#475569] px-0.5">
+                  <span>Glissez le cadre ou les coins</span>
+                  <span className="font-mono-num shrink-0">
+                    {cropPxW} × {cropPxH} px
+                  </span>
+                </div>
+
+                {/* Image + Crop Frame */}
+                <div
+                  ref={cropStageRef}
+                  data-testid="crop-stage"
+                  className="relative bg-[#0F172A] rounded-lg overflow-hidden shadow-md border border-[#CBD5E1] select-none touch-none"
+                  style={{
+                    width: `min(500px, 78vw, calc(420px * ${imageAspect.toFixed(3)}))`,
+                    aspectRatio: `${naturalSize.w} / ${naturalSize.h}`,
+                  }}
+                >
+                  <img
+                    src={candidate.dataUrl}
+                    alt="Aperçu à rogner"
+                    draggable={false}
+                    className="w-full h-full object-contain block pointer-events-none"
+                  />
+
+                  {/* Dimmed outer mask (4 strips around crop box) */}
+                  <div
+                    className="absolute left-0 right-0 top-0 bg-[#0F172A]/55 pointer-events-none"
+                    style={{ height: `${crop.y * 100}%` }}
+                  />
+                  <div
+                    className="absolute left-0 right-0 bottom-0 bg-[#0F172A]/55 pointer-events-none"
+                    style={{ height: `${(1 - crop.y - crop.height) * 100}%` }}
+                  />
+                  <div
+                    className="absolute left-0 bg-[#0F172A]/55 pointer-events-none"
+                    style={{
+                      top: `${crop.y * 100}%`,
+                      height: `${crop.height * 100}%`,
+                      width: `${crop.x * 100}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute right-0 bg-[#0F172A]/55 pointer-events-none"
+                    style={{
+                      top: `${crop.y * 100}%`,
+                      height: `${crop.height * 100}%`,
+                      width: `${(1 - crop.x - crop.width) * 100}%`,
+                    }}
+                  />
+
+                  {/* Draggable Active Crop Box */}
+                  <div
+                    data-testid="crop-box"
+                    onPointerDown={(e) => beginCropDrag(e, 'move')}
+                    onPointerMove={moveCropDrag}
+                    onPointerUp={endCropDrag}
+                    className="absolute border-2 border-white shadow-[0_0_0_1px_rgba(29,78,216,0.9)] cursor-move"
+                    style={{
+                      left: `${crop.x * 100}%`,
+                      top: `${crop.y * 100}%`,
+                      width: `${crop.width * 100}%`,
+                      height: `${crop.height * 100}%`,
+                    }}
+                  >
+                    {/* Rule-of-thirds visual guides */}
+                    <div className="absolute inset-y-0 left-1/3 w-px bg-white/35 pointer-events-none" />
+                    <div className="absolute inset-y-0 left-2/3 w-px bg-white/35 pointer-events-none" />
+                    <div className="absolute inset-x-0 top-1/3 h-px bg-white/35 pointer-events-none" />
+                    <div className="absolute inset-x-0 top-2/3 h-px bg-white/35 pointer-events-none" />
+
+                    {/* 4 Corner Handles */}
+                    {(
+                      [
+                        { id: 'nw', pos: '-top-1.5 -left-1.5 cursor-nwse-resize' },
+                        { id: 'ne', pos: '-top-1.5 -right-1.5 cursor-nesw-resize' },
+                        { id: 'sw', pos: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+                        { id: 'se', pos: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                      ] as const
+                    ).map((h) => (
+                      <div
+                        key={h.id}
+                        onPointerDown={(e) => beginCropDrag(e, h.id)}
+                        onPointerMove={moveCropDrag}
+                        onPointerUp={endCropDrag}
+                        className={`absolute w-3.5 h-3.5 bg-white border-2 border-[#1D4ED8] rounded-xs ${h.pos}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="w-full flex flex-col items-center gap-4">
+                <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  {/* Left: Raw Pixelized Cropped Image Canvas */}
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="flex items-center justify-between w-full text-[11px] text-[#475569] px-0.5">
+                      <span className="font-medium text-[#14181F]">
+                        Image pixelisée
+                      </span>
+                      <span className="font-mono-num">
+                        {targetCols} × {targetRows} px
+                      </span>
+                    </div>
+                    <div
+                      className="bg-white rounded-md shadow-md border border-[#CBD5E1] overflow-hidden flex items-center justify-center"
+                      style={{
+                        width: `min(280px, 72vw, calc(280px * ${(targetCols / Math.max(1, targetRows)).toFixed(3)}))`,
+                        aspectRatio: `${targetCols} / ${targetRows}`,
+                      }}
+                    >
+                      <canvas
+                        ref={pixelCanvasRef}
+                        data-testid="pixelized-image-canvas"
+                        width={Math.max(120, targetCols * 24)}
+                        height={Math.max(120, targetRows * 24)}
+                        className="w-full h-full block"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right: Mapped Beading Grid Preview */}
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="flex items-center justify-between w-full text-[11px] text-[#475569] px-0.5">
+                      <span className="font-medium text-[#14181F]">
+                        Sur votre grille
+                      </span>
+                      {pixelResult && (
+                        <span className="font-mono-num">
+                          {pixelResult.itemsToAdd.length} perles
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      data-testid="pixelize-preview"
+                      className="bg-white rounded-md shadow-md border border-[#CBD5E1] overflow-hidden"
+                      style={{
+                        width: `min(280px, 72vw, calc(280px * ${(gridCols / Math.max(1, gridRows)).toFixed(3)}))`,
+                        aspectRatio: `${gridCols} / ${gridRows}`,
+                      }}
+                    >
+                      <svg
+                        viewBox={`0 0 ${gridCols * 100} ${gridRows * 100}`}
+                        className="w-full h-full block"
+                      >
+                        {Array.from({ length: gridRows }, (_, rIdx) =>
+                          Array.from({ length: gridCols }, (_, cIdx) => {
+                            const c = cIdx + 1;
+                            const r = rIdx + 1;
+                            const x = (c - 1) * 100;
+                            const y = (r - 1) * 100;
+                            const active = isPatronCellActive(
+                              maskKey,
+                              c,
+                              r,
+                              gridCols,
+                              gridRows
+                            );
+                            const newHex = previewLookup.get(`${c}-${r}`);
+                            const existing = existingMap.get(`${c}-${r}`);
+                            const isTargetZone =
+                              c >= offsetCol &&
+                              c < offsetCol + targetCols &&
+                              r >= offsetRow &&
+                              r < offsetRow + targetRows;
+
+                            return (
+                              <g key={`${c}-${r}`}>
+                                <rect
+                                  x={x}
+                                  y={y}
+                                  width={100}
+                                  height={100}
+                                  fill={
+                                    active
+                                      ? isTargetZone
+                                        ? '#FFFFFF'
+                                        : '#F8FAFC'
+                                      : '#EAEDF2'
+                                  }
+                                  stroke={
+                                    active
+                                      ? 'rgba(30, 64, 175, 0.22)'
+                                      : 'rgba(148, 163, 184, 0.22)'
+                                  }
+                                  strokeWidth={2}
+                                />
+
+                                {existing &&
+                                  (!newHex || conflictMode === 'empty_only') &&
+                                  existing.kind === 'shape' &&
+                                  existing.shape && (
+                                    <g
+                                      opacity={0.35}
+                                      transform={`translate(${x + 50}, ${y + 50}) scale(0.76)`}
+                                    >
+                                      <path
+                                        d={getShapeSvgPath(existing.shape, 100)}
+                                        fill={existing.color}
+                                      />
+                                    </g>
+                                  )}
+
+                                {newHex && (
+                                  <g
+                                    data-pixel-bead={`${c}-${r}`}
+                                    transform={`translate(${x + 50}, ${y + 50}) scale(0.84)`}
+                                  >
+                                    <path
+                                      d={getShapeSvgPath(beadShape, 100)}
+                                      fill={newHex}
+                                      stroke="rgba(15, 23, 42, 0.25)"
+                                      strokeWidth={3}
+                                    />
+                                    {beadShape === 'circle' && (
+                                      <circle
+                                        cx={-16}
+                                        cy={-16}
+                                        r={11}
+                                        fill="rgba(255,255,255,0.42)"
+                                      />
+                                    )}
+                                  </g>
+                                )}
+                              </g>
+                            );
+                          })
+                        )}
+
+                        <rect
+                          x={(offsetCol - 1) * 100 + 2}
+                          y={(offsetRow - 1) * 100 + 2}
+                          width={targetCols * 100 - 4}
+                          height={targetRows * 100 - 4}
+                          fill="none"
+                          stroke="#1D4ED8"
+                          strokeWidth={4}
+                          strokeDasharray="10 6"
+                          pointerEvents="none"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Extracted Palette Preview */}
+                {pixelResult && pixelResult.uniqueColors.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xl">
+                    <span className="text-[11px] text-[#64748B] mr-1 font-mono-num">
+                      {pixelResult.uniqueColors.length} couleur
+                      {pixelResult.uniqueColors.length > 1 ? 's' : ''} :
+                    </span>
+                    {pixelResult.uniqueColors.slice(0, 18).map((hex) => (
+                      <span
+                        key={hex}
+                        title={hex}
+                        className="w-4 h-4 rounded-xs border border-black/15 shrink-0"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {pixelResult && pixelResult.skippedOccupied > 0 && (
+                  <p className="text-[11px] text-[#475569]">
+                    {pixelResult.skippedOccupied} case
+                    {pixelResult.skippedOccupied > 1 ? 's' : ''} déjà occupée
+                    {pixelResult.skippedOccupied > 1 ? 's' : ''} conservée
+                    {pixelResult.skippedOccupied > 1 ? 's' : ''} sans superposition.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right Configuration Panel */}
+          <div className="w-full lg:w-80 bg-white border-t lg:border-t-0 lg:border-l border-[#E2E5EB] p-4 sm:p-5 lg:overflow-y-auto space-y-5 shrink-0">
+            {step === 'crop' ? (
+              <>
+                <section className="space-y-2.5">
+                  <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                    Proportions de recadrage
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCrop({ x: 0, y: 0, width: 1, height: 1 })}
+                      className="px-2.5 py-2 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-xs font-medium text-[#14181F] transition-colors"
+                    >
+                      Image complète
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCrop((c) => fitCropToAspectRatio(c, 1, imageAspect))
+                      }
+                      className="px-2.5 py-2 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-xs font-medium text-[#14181F] transition-colors"
+                    >
+                      Carré (1:1)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCrop((c) =>
+                          fitCropToAspectRatio(
+                            c,
+                            gridCols / Math.max(1, gridRows),
+                            imageAspect
+                          )
+                        )
+                      }
+                      className="col-span-2 px-2.5 py-2 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-medium text-[#1D4ED8] transition-colors"
+                    >
+                      Ratio du patron ({gridCols} : {gridRows})
+                    </button>
+                  </div>
+                </section>
+
+                <section className="space-y-3 pt-2 border-t border-[#E2E5EB]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Ajustement du cadre
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setCrop(DEFAULT_CROP_RECT)}
+                      className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Réinitialiser
+                    </button>
+                  </div>
+
+                  <WizardSlider
+                    id="crop-x"
+                    label="Bord gauche"
+                    value={Math.round(crop.x * 100)}
+                    min={0}
+                    max={Math.max(0, Math.round((1 - crop.width) * 100))}
+                    unit="%"
+                    onChange={(pct) =>
+                      setCrop((c) => clampCropRect({ ...c, x: pct / 100 }))
+                    }
+                  />
+                  <WizardSlider
+                    id="crop-y"
+                    label="Bord haut"
+                    value={Math.round(crop.y * 100)}
+                    min={0}
+                    max={Math.max(0, Math.round((1 - crop.height) * 100))}
+                    unit="%"
+                    onChange={(pct) =>
+                      setCrop((c) => clampCropRect({ ...c, y: pct / 100 }))
+                    }
+                  />
+                  <WizardSlider
+                    id="crop-w"
+                    label="Largeur rognée"
+                    value={Math.round(crop.width * 100)}
+                    min={10}
+                    max={100}
+                    unit="%"
+                    onChange={(pct) =>
+                      setCrop((c) => clampCropRect({ ...c, width: pct / 100 }))
+                    }
+                  />
+                  <WizardSlider
+                    id="crop-h"
+                    label="Hauteur rognée"
+                    value={Math.round(crop.height * 100)}
+                    min={10}
+                    max={100}
+                    unit="%"
+                    onChange={(pct) =>
+                      setCrop((c) => clampCropRect({ ...c, height: pct / 100 }))
+                    }
+                  />
+                </section>
+              </>
+            ) : (
+              <>
+                {/* Grid Sizing & Position */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Dimensions sur la grille
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleFitFullGrid}
+                      className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Pleine grille
+                    </button>
+                  </div>
+
+                  <WizardSlider
+                    id="pix-cols"
+                    label="Largeur (colonnes)"
+                    value={targetCols}
+                    min={2}
+                    max={gridCols}
+                    unit=" col."
+                    onChange={setTargetCols}
+                  />
+                  <WizardSlider
+                    id="pix-rows"
+                    label="Hauteur (lignes)"
+                    value={targetRows}
+                    min={2}
+                    max={gridRows}
+                    unit=" lig."
+                    onChange={setTargetRows}
+                  />
+
+                  {targetCols < gridCols && (
+                    <WizardSlider
+                      id="pix-offset-col"
+                      label="Colonne de départ"
+                      value={offsetCol}
+                      min={1}
+                      max={gridCols - targetCols + 1}
+                      unit=" col"
+                      onChange={setOffsetCol}
+                    />
+                  )}
+                  {targetRows < gridRows && (
+                    <WizardSlider
+                      id="pix-offset-row"
+                      label="Ligne de départ"
+                      value={offsetRow}
+                      min={1}
+                      max={gridRows - targetRows + 1}
+                      unit=" lig"
+                      onChange={setOffsetRow}
+                    />
+                  )}
+                </section>
+
+                {/* Bead Shape */}
+                <section className="space-y-2 pt-3 border-t border-[#E2E5EB]">
+                  <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                    Forme des perles
+                  </h3>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SHAPE_CATALOG.map((shapeDef) => {
+                      const active = beadShape === shapeDef.id;
+                      return (
+                        <button
+                          key={shapeDef.id}
+                          type="button"
+                          title={shapeDef.label}
+                          aria-label={shapeDef.label}
+                          onClick={() => setBeadShape(shapeDef.id)}
+                          className={`flex items-center justify-center p-2 rounded-md border transition-colors ${
+                            active
+                              ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                              : 'border-[#E2E5EB] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          <svg width="16" height="16" viewBox="-14 -14 28 28" aria-hidden="true">
+                            <path
+                              d={getShapeSvgPath(shapeDef.id, 20)}
+                              fill="currentColor"
+                            />
+                          </svg>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Palette & Background Filter */}
+                <section className="space-y-2.5 pt-3 border-t border-[#E2E5EB]">
+                  <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                    Palette et fond
+                  </h3>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F3F7] rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => setPaletteMode('exact')}
+                      className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
+                        paletteMode === 'exact'
+                          ? 'bg-white text-[#1D4ED8] shadow-xs'
+                          : 'text-[#475569] hover:text-[#14181F]'
+                      }`}
+                    >
+                      Fidèle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaletteMode('auto12')}
+                      className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
+                        paletteMode === 'auto12'
+                          ? 'bg-white text-[#1D4ED8] shadow-xs'
+                          : 'text-[#475569] hover:text-[#14181F]'
+                      }`}
+                    >
+                      12 couleurs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaletteMode('curated')}
+                      className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
+                        paletteMode === 'curated'
+                          ? 'bg-white text-[#1D4ED8] shadow-xs'
+                          : 'text-[#475569] hover:text-[#14181F]'
+                      }`}
+                    >
+                      Palette perles
+                    </button>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+                    <span className="text-xs text-[#334155]">
+                      Ignorer le fond blanc
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={ignoreLightBg}
+                      onChange={(e) => setIgnoreLightBg(e.target.checked)}
+                      className="w-4 h-4 accent-[#1D4ED8] rounded"
+                    />
+                  </label>
+                </section>
+
+                {/* Color Adjustments before applying */}
+                <section className="space-y-2.5 pt-3 border-t border-[#E2E5EB]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Ajustement des couleurs
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAdjustments({ ...DEFAULT_IMAGE_ADJUSTMENTS })
+                      }
+                      disabled={areAdjustmentsDefault(adjustments)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8] hover:underline disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>Réinitialiser</span>
+                    </button>
+                  </div>
+
+                  <WizardSlider
+                    id="pix-brightness"
+                    label="Luminosité"
+                    value={adjustments.brightness}
+                    min={20}
+                    max={200}
+                    unit="%"
+                    onChange={(v) =>
+                      setAdjustments((a) => ({ ...a, brightness: v }))
+                    }
+                  />
+                  <WizardSlider
+                    id="pix-contrast"
+                    label="Contraste"
+                    value={adjustments.contrast}
+                    min={20}
+                    max={200}
+                    unit="%"
+                    onChange={(v) =>
+                      setAdjustments((a) => ({ ...a, contrast: v }))
+                    }
+                  />
+                  <WizardSlider
+                    id="pix-saturation"
+                    label="Saturation"
+                    value={adjustments.saturation}
+                    min={0}
+                    max={200}
+                    unit="%"
+                    onChange={(v) =>
+                      setAdjustments((a) => ({ ...a, saturation: v }))
+                    }
+                  />
+                  <WizardSlider
+                    id="pix-hue"
+                    label="Teinte"
+                    value={adjustments.hue}
+                    min={-180}
+                    max={180}
+                    unit="°"
+                    onChange={(v) => setAdjustments((a) => ({ ...a, hue: v }))}
+                  />
+                </section>
+
+                {/* Non-overlap Conflict Handling */}
+                {existingItems.length > 0 && (
+                  <section className="space-y-2 pt-3 border-t border-[#E2E5EB]">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Perles déjà posées
+                    </h3>
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F7] rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setConflictMode('empty_only')}
+                        className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${
+                          conflictMode === 'empty_only'
+                            ? 'bg-white text-[#1D4ED8] shadow-xs'
+                            : 'text-[#475569] hover:text-[#14181F]'
+                        }`}
+                      >
+                        Cases libres
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConflictMode('replace')}
+                        className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${
+                          conflictMode === 'replace'
+                            ? 'bg-white text-[#1D4ED8] shadow-xs'
+                            : 'text-[#475569] hover:text-[#14181F]'
+                        }`}
+                      >
+                        Remplacer zone
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Footer Navigation Actions */}
+        <div className="px-5 py-3.5 bg-[#F8FAFC] border-t border-[#E2E5EB] flex items-center justify-between gap-3">
+          {step === 'crop' ? (
+            <>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="px-4 py-2 rounded-lg text-xs font-medium text-[#475569] hover:bg-[#E9ECF2]"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={!rasterSource}
+                onClick={() => setStep('pixelize')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50"
+              >
+                <span>Suivant : Pixeliser</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setStep('crop')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-[#334155] bg-white border border-[#E2E5EB] hover:bg-[#F1F5F9]"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>Retour au recadrage</span>
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="px-3.5 py-2 rounded-lg text-xs font-medium text-[#475569] hover:bg-[#E9ECF2]"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={!pixelResult || pixelResult.itemsToAdd.length === 0}
+                  onClick={handleApply}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50"
+                >
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>Appliquer sur la grille</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface WizardSliderProps {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  onChange: (value: number) => void;
+}
+
+const WizardSlider: React.FC<WizardSliderProps> = ({
+  id,
+  label,
+  value,
+  min,
+  max,
+  unit,
+  onChange,
+}) => (
+  <div className="space-y-1">
+    <div className="flex items-center justify-between">
+      <label htmlFor={id} className="text-xs font-medium text-[#334155]">
+        {label}
+      </label>
+      <span className="font-mono-num text-[11px] font-medium text-[#14181F]">
+        {value}
+        {unit}
+      </span>
+    </div>
+    <input
+      id={id}
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="w-full studio-slider"
+    />
+  </div>
+);

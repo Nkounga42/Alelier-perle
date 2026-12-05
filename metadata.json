@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Trame — Studio de Patrons et Motifs",
+  "description": "Application web intuitive pour créer, personnaliser et exporter des patrons de couture et des motifs graphiques à partir de formes et d'images.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
