@@ -16,6 +16,7 @@ import {
 } from '../types/studio';
 import {
   areAdjustmentsDefault,
+  canPlaceBeadItem,
   DEFAULT_IMAGE_ADJUSTMENTS,
   getShapeSvgPath,
   isPatronCellActive,
@@ -49,6 +50,8 @@ interface ImageImportWizardModalProps {
   onApplyBeads: (params: {
     itemsToAdd: BeadItem[];
     idsToRemove: string[];
+    nextGridCols: number;
+    nextGridRows: number;
     fileName: string;
   }) => void;
   onCancel: () => void;
@@ -86,7 +89,9 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     startCrop: CropRect;
   } | null>(null);
 
-  // Step 2: Pixelize state
+  // Step 2: Pixelize state (including patron grid size)
+  const [wizardGridCols, setWizardGridCols] = useState<number>(gridCols);
+  const [wizardGridRows, setWizardGridRows] = useState<number>(gridRows);
   const [targetCols, setTargetCols] = useState<number>(gridCols);
   const [targetRows, setTargetRows] = useState<number>(gridRows);
   const [offsetCol, setOffsetCol] = useState<number>(1);
@@ -109,6 +114,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     }
     setStep('crop');
     setCrop(DEFAULT_CROP_RECT);
+    setWizardGridCols(gridCols);
+    setWizardGridRows(gridRows);
     setTargetCols(gridCols);
     setTargetRows(gridRows);
     setOffsetCol(1);
@@ -137,9 +144,24 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
 
   // Clamp offset if targetCols / targetRows increases
   useEffect(() => {
-    setOffsetCol((c) => Math.max(1, Math.min(gridCols - targetCols + 1, c)));
-    setOffsetRow((r) => Math.max(1, Math.min(gridRows - targetRows + 1, r)));
-  }, [targetCols, targetRows, gridCols, gridRows]);
+    setOffsetCol((c) => Math.max(1, Math.min(wizardGridCols - targetCols + 1, c)));
+    setOffsetRow((r) => Math.max(1, Math.min(wizardGridRows - targetRows + 1, r)));
+  }, [targetCols, targetRows, wizardGridCols, wizardGridRows]);
+
+  const validExistingItems = useMemo(() => {
+    const kept: BeadItem[] = [];
+    for (const item of existingItems) {
+      const check = canPlaceBeadItem(
+        kept,
+        item,
+        maskKey,
+        wizardGridCols,
+        wizardGridRows
+      );
+      if (check.ok) kept.push(item);
+    }
+    return kept;
+  }, [existingItems, maskKey, wizardGridCols, wizardGridRows]);
 
   // Step 2 Live Pixelization Result
   const pixelResult = useMemo(() => {
@@ -161,14 +183,14 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
       targetRows,
       offsetCol,
       offsetRow,
-      gridCols,
-      gridRows,
+      gridCols: wizardGridCols,
+      gridRows: wizardGridRows,
       maskKey,
       beadShape,
       paletteMode,
       ignoreLightBackground: ignoreLightBg,
       conflictMode,
-      existingItems,
+      existingItems: validExistingItems,
     });
   }, [
     rasterSource,
@@ -178,15 +200,15 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     targetRows,
     offsetCol,
     offsetRow,
-    gridCols,
-    gridRows,
+    wizardGridCols,
+    wizardGridRows,
     maskKey,
     beadShape,
     paletteMode,
     ignoreLightBg,
     conflictMode,
     adjustments,
-    existingItems,
+    validExistingItems,
   ]);
 
   // Paint the live pixelized image canvas whenever matrix changes
@@ -285,9 +307,32 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     dragRef.current = null;
   };
 
+  const updateWizardGridSize = (
+    nextCols: number,
+    nextRows: number,
+    forceFullTarget = false
+  ) => {
+    const safeCols = Math.max(5, Math.min(48, nextCols));
+    const safeRows = Math.max(5, Math.min(48, nextRows));
+    const wasFullCols = targetCols === wizardGridCols;
+    const wasFullRows = targetRows === wizardGridRows;
+
+    setWizardGridCols(safeCols);
+    setWizardGridRows(safeRows);
+
+    if (forceFullTarget || wasFullCols || targetCols > safeCols) {
+      setTargetCols(safeCols);
+      setOffsetCol(1);
+    }
+    if (forceFullTarget || wasFullRows || targetRows > safeRows) {
+      setTargetRows(safeRows);
+      setOffsetRow(1);
+    }
+  };
+
   const handleFitFullGrid = () => {
-    setTargetCols(gridCols);
-    setTargetRows(gridRows);
+    setTargetCols(wizardGridCols);
+    setTargetRows(wizardGridRows);
     setOffsetCol(1);
     setOffsetRow(1);
   };
@@ -297,6 +342,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     onApplyBeads({
       itemsToAdd: pixelResult.itemsToAdd,
       idsToRemove: pixelResult.idsToRemove,
+      nextGridCols: wizardGridCols,
+      nextGridRows: wizardGridRows,
       fileName: candidate.fileName,
     });
   };
@@ -311,7 +358,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     }
   }
   const existingMap = new Map<string, BeadItem>();
-  for (const item of existingItems) {
+  for (const item of validExistingItems) {
     for (let r = item.row; r < item.row + item.rowSpan; r++) {
       for (let c = item.col; c < item.col + item.colSpan; c++) {
         existingMap.set(`${c}-${r}`, item);
@@ -341,7 +388,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
             <p className="text-xs text-[#64748B] truncate">
               {step === 'crop'
                 ? `Étape 1 sur 2 · « ${candidate.fileName} »`
-                : `Étape 2 sur 2 · Grille ${gridCols} × ${gridRows} cases`}
+                : `Étape 2 sur 2 · Grille ${wizardGridCols} × ${wizardGridRows} cases`}
             </p>
           </div>
 
@@ -529,16 +576,16 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                       data-testid="pixelize-preview"
                       className="bg-white rounded-md shadow-md border border-[#CBD5E1] overflow-hidden"
                       style={{
-                        width: `min(280px, 72vw, calc(280px * ${(gridCols / Math.max(1, gridRows)).toFixed(3)}))`,
-                        aspectRatio: `${gridCols} / ${gridRows}`,
+                        width: `min(280px, 72vw, calc(280px * ${(wizardGridCols / Math.max(1, wizardGridRows)).toFixed(3)}))`,
+                        aspectRatio: `${wizardGridCols} / ${wizardGridRows}`,
                       }}
                     >
                       <svg
-                        viewBox={`0 0 ${gridCols * 100} ${gridRows * 100}`}
+                        viewBox={`0 0 ${wizardGridCols * 100} ${wizardGridRows * 100}`}
                         className="w-full h-full block"
                       >
-                        {Array.from({ length: gridRows }, (_, rIdx) =>
-                          Array.from({ length: gridCols }, (_, cIdx) => {
+                        {Array.from({ length: wizardGridRows }, (_, rIdx) =>
+                          Array.from({ length: wizardGridCols }, (_, cIdx) => {
                             const c = cIdx + 1;
                             const r = rIdx + 1;
                             const x = (c - 1) * 100;
@@ -547,8 +594,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                               maskKey,
                               c,
                               r,
-                              gridCols,
-                              gridRows
+                              wizardGridCols,
+                              wizardGridRows
                             );
                             const newHex = previewLookup.get(`${c}-${r}`);
                             const existing = existingMap.get(`${c}-${r}`);
@@ -698,14 +745,14 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                         setCrop((c) =>
                           fitCropToAspectRatio(
                             c,
-                            gridCols / Math.max(1, gridRows),
+                            wizardGridCols / Math.max(1, wizardGridRows),
                             imageAspect
                           )
                         )
                       }
                       className="col-span-2 px-2.5 py-2 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-medium text-[#1D4ED8] transition-colors"
                     >
-                      Ratio du patron ({gridCols} : {gridRows})
+                      Ratio du patron ({wizardGridCols} : {wizardGridRows})
                     </button>
                   </div>
                 </section>
@@ -772,11 +819,78 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               </>
             ) : (
               <>
-                {/* Grid Sizing & Position */}
+                {/* Patron Grid Size Selector */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
-                      Dimensions sur la grille
+                      Taille de la grille
+                    </h3>
+                    <span className="font-mono-num text-[11px] text-[#1D4ED8] font-medium">
+                      {wizardGridCols} × {wizardGridRows}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {Array.from(
+                      new Map(
+                        [
+                          { cols: gridCols, rows: gridRows, label: `${gridCols}×${gridRows}` },
+                          { cols: 12, rows: 12, label: '12×12' },
+                          { cols: 20, rows: 20, label: '20×20' },
+                          { cols: 32, rows: 32, label: '32×32' },
+                          { cols: 48, rows: 48, label: '48×48' },
+                        ].map((p) => [`${p.cols}x${p.rows}`, p])
+                      ).values()
+                    )
+                      .slice(0, 4)
+                      .map((preset) => {
+                        const active =
+                          wizardGridCols === preset.cols &&
+                          wizardGridRows === preset.rows;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              updateWizardGridSize(preset.cols, preset.rows, true)
+                            }
+                            className={`py-1.5 px-1 rounded-md border font-mono-num text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                                : 'border-[#E2E5EB] bg-[#F8FAFC] text-[#334155] hover:border-[#94A3B8]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                  </div>
+
+                  <WizardSlider
+                    id="pix-grid-cols"
+                    label="Colonnes de la grille"
+                    value={wizardGridCols}
+                    min={5}
+                    max={48}
+                    unit=" col."
+                    onChange={(val) => updateWizardGridSize(val, wizardGridRows)}
+                  />
+                  <WizardSlider
+                    id="pix-grid-rows"
+                    label="Lignes de la grille"
+                    value={wizardGridRows}
+                    min={5}
+                    max={48}
+                    unit=" lig."
+                    onChange={(val) => updateWizardGridSize(wizardGridCols, val)}
+                  />
+                </section>
+
+                {/* Target Region Sizing & Position */}
+                <section className="space-y-3 pt-3 border-t border-[#E2E5EB]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Zone de l’image
                     </h3>
                     <button
                       type="button"
@@ -792,7 +906,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     label="Largeur (colonnes)"
                     value={targetCols}
                     min={2}
-                    max={gridCols}
+                    max={wizardGridCols}
                     unit=" col."
                     onChange={setTargetCols}
                   />
@@ -801,29 +915,29 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     label="Hauteur (lignes)"
                     value={targetRows}
                     min={2}
-                    max={gridRows}
+                    max={wizardGridRows}
                     unit=" lig."
                     onChange={setTargetRows}
                   />
 
-                  {targetCols < gridCols && (
+                  {targetCols < wizardGridCols && (
                     <WizardSlider
                       id="pix-offset-col"
                       label="Colonne de départ"
                       value={offsetCol}
                       min={1}
-                      max={gridCols - targetCols + 1}
+                      max={wizardGridCols - targetCols + 1}
                       unit=" col"
                       onChange={setOffsetCol}
                     />
                   )}
-                  {targetRows < gridRows && (
+                  {targetRows < wizardGridRows && (
                     <WizardSlider
                       id="pix-offset-row"
                       label="Ligne de départ"
                       value={offsetRow}
                       min={1}
-                      max={gridRows - targetRows + 1}
+                      max={wizardGridRows - targetRows + 1}
                       unit=" lig"
                       onChange={setOffsetRow}
                     />
@@ -981,7 +1095,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 </section>
 
                 {/* Non-overlap Conflict Handling */}
-                {existingItems.length > 0 && (
+                {validExistingItems.length > 0 && (
                   <section className="space-y-2 pt-3 border-t border-[#E2E5EB]">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
                       Perles déjà posées

@@ -19,6 +19,7 @@ import {
   BeadItem,
   BeadToolMode,
   ExportOptions,
+  GridCellCoord,
   ProjectState,
   RepeatMode,
   SavedCustomPattern,
@@ -33,16 +34,22 @@ import {
   CURATED_BEAD_PALETTE,
   deleteCustomPatternFromStorage,
   fillEmptyCellsWithMotif,
+  fillSelectedCellsWithBeads,
+  filterValidSelectedCells,
   findItemAtCell,
   getActivePatronCells,
+  getItemsInSelectedCells,
   getTemplateById,
   HistoryState,
   INITIAL_PROJECT_STATE,
   loadSavedPatterns,
+  moveSelectedItemsByDelta,
   pushHistoryState,
   redoHistoryState,
   saveCustomPatternToStorage,
+  toggleCellInSelection,
   undoHistoryState,
+  updateSelectedBeadItems,
 } from './utils/patternEngine';
 
 export default function App() {
@@ -58,9 +65,7 @@ export default function App() {
   const [toolMode, setToolMode] = useState<BeadToolMode>('draw');
   const [activeShape, setActiveShape] = useState<ShapeKind>('circle');
   const [activeColor, setActiveColor] = useState<string>(CURATED_BEAD_PALETTE[0]);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(
-    INITIAL_PROJECT_STATE.items[0]?.id ?? null
-  );
+  const [selectedCells, setSelectedCells] = useState<GridCellCoord[]>([]);
   const [savedPatterns, setSavedPatterns] = useState<SavedCustomPattern[]>(() =>
     loadSavedPatterns()
   );
@@ -77,8 +82,22 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeTemplate = getTemplateById(project.templateId);
-  const selectedItem =
-    project.items.find((item) => item.id === selectedItemId) ?? null;
+  const validSelectedCells = useMemo(
+    () =>
+      filterValidSelectedCells(
+        selectedCells,
+        activeTemplate.maskKey,
+        project.gridCols,
+        project.gridRows
+      ),
+    [selectedCells, activeTemplate.maskKey, project.gridCols, project.gridRows]
+  );
+  const selectedItems = useMemo(
+    () => getItemsInSelectedCells(project.items, validSelectedCells),
+    [project.items, validSelectedCells]
+  );
+  const liveSelectedCellsRef = useRef<GridCellCoord[]>(validSelectedCells);
+  liveSelectedCellsRef.current = validSelectedCells;
 
   const activeCellCount = useMemo(
     () =>
@@ -149,7 +168,7 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard Shortcuts for Undo / Redo
+  // Keyboard Shortcuts for Undo / Redo / Selection actions
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -171,11 +190,33 @@ export default function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && toolMode === 'select') {
+        e.preventDefault();
+        const cur = liveProjectRef.current;
+        const tpl = getTemplateById(cur.templateId);
+        setSelectedCells(
+          getActivePatronCells(tpl.maskKey, cur.gridCols, cur.gridRows)
+        );
+      } else if (e.key === 'Escape') {
+        setSelectedCells([]);
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        selectedItems.length > 0
+      ) {
+        e.preventDefault();
+        const removeIds = new Set(selectedItems.map((i) => i.id));
+        applyProjectChange(
+          (prev) => ({
+            ...prev,
+            items: prev.items.filter((i) => !removeIds.has(i.id)),
+          }),
+          true
+        );
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, toolMode, selectedItems, applyProjectChange]);
 
   // Place a single non-overlapping bead on cell (col, row)
   const handlePlaceBead = useCallback(
@@ -220,7 +261,7 @@ export default function App() {
         },
         true
       );
-      setSelectedItemId(newBead.id);
+      setSelectedCells([{ col, row }]);
     },
     [activeShape, activeColor, applyProjectChange, showToast]
   );
@@ -239,42 +280,56 @@ export default function App() {
         }),
         true
       );
-      setSelectedItemId((cur) => (cur === hit.id ? null : cur));
+      setSelectedCells((prev) =>
+        prev.filter(
+          (c) =>
+            !(
+              c.col >= hit.col &&
+              c.col < hit.col + hit.colSpan &&
+              c.row >= hit.row &&
+              c.row < hit.row + hit.rowSpan
+            )
+        )
+      );
     },
     [applyProjectChange]
   );
 
-  // Move existing item without ever allowing overlap or leaving object mask
-  const handleMoveItem = useCallback(
-    (
-      id: string,
-      nextCol: number,
-      nextRow: number,
-      silentIfBlocked = false
-    ): boolean => {
+  const handleToggleSelectCell = useCallback((cell: GridCellCoord) => {
+    setSelectedCells((prev) => toggleCellInSelection(prev, cell));
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedCells([]);
+  }, []);
+
+  // Move all currently selected items rigidly by (dCol, dRow) without overlap
+  const handleMoveSelectedByDelta = useCallback(
+    (dCol: number, dRow: number, silentIfBlocked = false): boolean => {
+      if (dCol === 0 && dRow === 0) return true;
       const current = liveProjectRef.current;
-      const target = current.items.find((i) => i.id === id);
-      if (!target) return false;
-      if (target.col === nextCol && target.row === nextRow) return true;
+      const activeSel = liveSelectedCellsRef.current;
+      const currentSelectedItems = getItemsInSelectedCells(
+        current.items,
+        activeSel
+      );
+      if (currentSelectedItems.length === 0) return false;
 
       const tpl = getTemplateById(current.templateId);
-      const check = canPlaceBeadItem(
+      const selectedIds = currentSelectedItems.map((i) => i.id);
+      const moveResult = moveSelectedItemsByDelta(
         current.items,
-        {
-          col: nextCol,
-          row: nextRow,
-          colSpan: target.colSpan,
-          rowSpan: target.rowSpan,
-        },
+        selectedIds,
+        dCol,
+        dRow,
         tpl.maskKey,
         current.gridCols,
-        current.gridRows,
-        id
+        current.gridRows
       );
 
-      if (!check.ok) {
+      if (!moveResult.ok) {
         if (!silentIfBlocked) {
-          if (check.reason === 'overlap') {
+          if (moveResult.reason === 'overlap') {
             showToast('Superposition impossible : une case visée est déjà occupée.');
           } else {
             showToast('Placement hors de la forme de l’objet.');
@@ -283,15 +338,19 @@ export default function App() {
         return false;
       }
 
-      applyProjectChange(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id === id ? { ...item, col: nextCol, row: nextRow } : item
-          ),
-        }),
-        false
-      );
+      const nextProject: ProjectState = {
+        ...current,
+        items: moveResult.items,
+      };
+      const nextSelected = activeSel.map((c) => ({
+        col: c.col + dCol,
+        row: c.row + dRow,
+      }));
+      liveProjectRef.current = nextProject;
+      liveSelectedCellsRef.current = nextSelected;
+
+      applyProjectChange(() => nextProject, false);
+      setSelectedCells(nextSelected);
       return true;
     },
     [applyProjectChange, showToast]
@@ -341,6 +400,7 @@ export default function App() {
         }),
         recordHistory
       );
+      setSelectedCells([{ col: candidate.col, row: candidate.row }]);
     },
     [applyProjectChange, showToast]
   );
@@ -360,8 +420,78 @@ export default function App() {
     [applyProjectChange]
   );
 
+  const handleUpdateSelectedItems = useCallback(
+    (
+      patch: Partial<
+        Pick<
+          BeadItem,
+          'shape' | 'color' | 'cellScale' | 'rotation' | 'opacity' | 'name'
+        >
+      >,
+      recordHistory = true
+    ) => {
+      const selectedIds = selectedItems.map((i) => i.id);
+      if (selectedIds.length === 0) return;
+      applyProjectChange(
+        (prev) => ({
+          ...prev,
+          items: updateSelectedBeadItems(prev.items, selectedIds, patch),
+        }),
+        recordHistory
+      );
+    },
+    [selectedItems, applyProjectChange]
+  );
+
+  const handleFillSelectedCells = useCallback(() => {
+    if (validSelectedCells.length === 0) return;
+    const current = liveProjectRef.current;
+    const tpl = getTemplateById(current.templateId);
+    const result = fillSelectedCellsWithBeads(
+      current.items,
+      validSelectedCells,
+      tpl.maskKey,
+      current.gridCols,
+      current.gridRows,
+      activeShape,
+      activeColor
+    );
+
+    if (result.addedCount === 0) {
+      showToast('Toutes les cases sélectionnées sont déjà occupées.');
+      return;
+    }
+
+    applyProjectChange(
+      (prev) => ({
+        ...prev,
+        items: result.items,
+      }),
+      true
+    );
+    showToast(
+      `${result.addedCount} perle${result.addedCount > 1 ? 's' : ''} posée${result.addedCount > 1 ? 's' : ''} dans la sélection.`
+    );
+  }, [validSelectedCells, activeShape, activeColor, applyProjectChange, showToast]);
+
+  const handleDeleteSelectedItems = useCallback(() => {
+    if (selectedItems.length === 0) return;
+    const removeIds = new Set(selectedItems.map((i) => i.id));
+    applyProjectChange(
+      (prev) => ({
+        ...prev,
+        items: prev.items.filter((i) => !removeIds.has(i.id)),
+      }),
+      true
+    );
+    showToast(
+      `${selectedItems.length} perle${selectedItems.length > 1 ? 's' : ''} supprimée${selectedItems.length > 1 ? 's' : ''}.`
+    );
+  }, [selectedItems, applyProjectChange, showToast]);
+
   const handleDeleteItem = useCallback(
     (id: string) => {
+      const target = liveProjectRef.current.items.find((i) => i.id === id);
       applyProjectChange(
         (prev) => ({
           ...prev,
@@ -369,7 +499,19 @@ export default function App() {
         }),
         true
       );
-      setSelectedItemId((cur) => (cur === id ? null : cur));
+      if (target) {
+        setSelectedCells((prev) =>
+          prev.filter(
+            (c) =>
+              !(
+                c.col >= target.col &&
+                c.col < target.col + target.colSpan &&
+                c.row >= target.row &&
+                c.row < target.row + target.rowSpan
+              )
+          )
+        );
+      }
     },
     [applyProjectChange]
   );
@@ -411,7 +553,7 @@ export default function App() {
   const handleClearGrid = useCallback(() => {
     if (liveProjectRef.current.items.length === 0) return;
     applyProjectChange((prev) => ({ ...prev, items: [] }), true);
-    setSelectedItemId(null);
+    setSelectedCells([]);
     showToast('Grille vidée.');
   }, [applyProjectChange, showToast]);
 
@@ -457,28 +599,48 @@ export default function App() {
     ({
       itemsToAdd,
       idsToRemove,
+      nextGridCols,
+      nextGridRows,
       fileName,
     }: {
       itemsToAdd: BeadItem[];
       idsToRemove: string[];
+      nextGridCols: number;
+      nextGridRows: number;
       fileName: string;
     }) => {
       const removeSet = new Set(idsToRemove);
       applyProjectChange(
         (prev) => {
-          const kept = prev.items.filter((item) => !removeSet.has(item.id));
+          const tpl = getTemplateById(prev.templateId);
+          const kept: BeadItem[] = [];
+          for (const item of prev.items) {
+            if (removeSet.has(item.id)) continue;
+            const check = canPlaceBeadItem(
+              kept,
+              item,
+              tpl.maskKey,
+              nextGridCols,
+              nextGridRows
+            );
+            if (check.ok) kept.push(item);
+          }
           return {
             ...prev,
+            gridCols: nextGridCols,
+            gridRows: nextGridRows,
             items: [...kept, ...itemsToAdd],
           };
         },
         true
       );
       setImportQueue((prev) => prev.slice(1));
-      setSelectedItemId(itemsToAdd[0]?.id ?? null);
+      setSelectedCells(
+        itemsToAdd.map((item) => ({ col: item.col, row: item.row }))
+      );
       const cleanName = fileName.replace(/\.[^/.]+$/, '') || fileName;
       showToast(
-        `${itemsToAdd.length} perle${itemsToAdd.length > 1 ? 's' : ''} appliquée${itemsToAdd.length > 1 ? 's' : ''} depuis « ${cleanName} ».`
+        `${itemsToAdd.length} perle${itemsToAdd.length > 1 ? 's' : ''} appliquée${itemsToAdd.length > 1 ? 's' : ''} sur grille ${nextGridCols}×${nextGridRows} depuis « ${cleanName} ».`
       );
     },
     [applyProjectChange, showToast]
@@ -498,7 +660,7 @@ export default function App() {
           items: nextItems,
         };
       }, true);
-      setSelectedItemId(null);
+      setSelectedCells([]);
       showToast(`Patron « ${tpl.name} » appliqué.`);
     },
     [applyProjectChange, showToast]
@@ -543,7 +705,7 @@ export default function App() {
     (saved: SavedCustomPattern) => {
       const restored = structuredClone(saved.state);
       applyProjectChange(() => restored, true);
-      setSelectedItemId(restored.items[0]?.id ?? null);
+      setSelectedCells([]);
       showToast(`Patron « ${saved.name} » chargé.`);
     },
     [applyProjectChange, showToast]
@@ -630,7 +792,6 @@ export default function App() {
             activeColor={activeColor}
             items={project.items}
             activeCellCount={activeCellCount}
-            selectedItemId={selectedItemId}
             onChangeToolMode={setToolMode}
             onSelectShape={(shape) => {
               setActiveShape(shape);
@@ -640,11 +801,6 @@ export default function App() {
               setActiveColor(color);
               if (toolMode === 'erase') setToolMode('draw');
             }}
-            onSelectItem={(id) => {
-              setSelectedItemId(id);
-              setToolMode('select');
-            }}
-            onDeleteItem={handleDeleteItem}
             onFillEmptyMotif={handleFillEmptyMotif}
             onClearGrid={handleClearGrid}
             onImportClick={() => fileInputRef.current?.click()}
@@ -661,7 +817,6 @@ export default function App() {
               activeColor={activeColor}
               items={project.items}
               activeCellCount={activeCellCount}
-              selectedItemId={selectedItemId}
               onChangeToolMode={(m) => {
                 setToolMode(m);
                 setMobileLeftOpen(false);
@@ -672,12 +827,6 @@ export default function App() {
                 setMobileLeftOpen(false);
               }}
               onSelectColor={setActiveColor}
-              onSelectItem={(id) => {
-                setSelectedItemId(id);
-                setToolMode('select');
-                setMobileLeftOpen(false);
-              }}
-              onDeleteItem={handleDeleteItem}
               onFillEmptyMotif={handleFillEmptyMotif}
               onClearGrid={handleClearGrid}
               onImportClick={() => {
@@ -703,11 +852,16 @@ export default function App() {
           project={project}
           template={activeTemplate}
           toolMode={toolMode}
-          selectedItemId={selectedItemId}
-          onSelectItem={setSelectedItemId}
+          selectedCells={validSelectedCells}
+          selectedItems={selectedItems}
+          onSetSelectedCells={setSelectedCells}
+          onToggleSelectCell={handleToggleSelectCell}
+          onClearSelection={handleClearSelection}
           onPlaceBead={handlePlaceBead}
           onEraseAtCell={handleEraseAtCell}
-          onMoveItem={handleMoveItem}
+          onMoveSelectedByDelta={handleMoveSelectedByDelta}
+          onFillSelectedCells={handleFillSelectedCells}
+          onDeleteSelectedItems={handleDeleteSelectedItems}
           onUpdateItem={handleUpdateItem}
           onCommitHistory={handleCommitHistory}
           onDropFiles={(files) => handleImportFiles(files)}
@@ -719,7 +873,8 @@ export default function App() {
         {/* Desktop Right Inspector */}
         <div className="hidden lg:flex h-full">
           <InspectorPanel
-            selectedItem={selectedItem}
+            selectedCells={validSelectedCells}
+            selectedItems={selectedItems}
             backgroundColor={project.backgroundColor}
             gridCols={project.gridCols}
             gridRows={project.gridRows}
@@ -728,6 +883,11 @@ export default function App() {
             showThreads={project.showThreads}
             onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
             onUpdateItem={handleUpdateItem}
+            onUpdateSelectedItems={handleUpdateSelectedItems}
+            onMoveSelectedByDelta={handleMoveSelectedByDelta}
+            onFillSelectedCells={handleFillSelectedCells}
+            onDeleteSelectedItems={handleDeleteSelectedItems}
+            onClearSelection={handleClearSelection}
             onCommitHistory={handleCommitHistory}
             onDeleteItem={handleDeleteItem}
             onChangeBackground={(color) =>
@@ -756,7 +916,8 @@ export default function App() {
               aria-hidden="true"
             />
             <InspectorPanel
-              selectedItem={selectedItem}
+              selectedCells={validSelectedCells}
+              selectedItems={selectedItems}
               backgroundColor={project.backgroundColor}
               gridCols={project.gridCols}
               gridRows={project.gridRows}
@@ -765,6 +926,11 @@ export default function App() {
               showThreads={project.showThreads}
               onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
               onUpdateItem={handleUpdateItem}
+              onUpdateSelectedItems={handleUpdateSelectedItems}
+              onMoveSelectedByDelta={handleMoveSelectedByDelta}
+              onFillSelectedCells={handleFillSelectedCells}
+              onDeleteSelectedItems={handleDeleteSelectedItems}
+              onClearSelection={handleClearSelection}
               onCommitHistory={handleCommitHistory}
               onDeleteItem={handleDeleteItem}
               onChangeBackground={(color) =>

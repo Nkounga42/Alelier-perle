@@ -156,3 +156,38 @@ test('parseSvgIntrinsicDimensions reads viewBox when width/height are omitted an
     height: 160,
   });
 });
+
+test('computePixelizedGridFromRgba scales cleanly to custom finer grid sizes like 32x32', () => {
+  const total = 32 * 32;
+  const rgba = new Uint8ClampedArray(total * 4);
+  for (let i = 0; i < total; i++) {
+    rgba[i * 4] = 37;
+    rgba[i * 4 + 1] = 99;
+    rgba[i * 4 + 2] = 235;
+    rgba[i * 4 + 3] = 255;
+  }
+
+  const res = computePixelizedGridFromRgba({
+    rgba,
+    sampleWidth: 32,
+    sampleHeight: 32,
+    targetCols: 32,
+    targetRows: 32,
+    offsetCol: 1,
+    offsetRow: 1,
+    gridCols: 32,
+    gridRows: 32,
+    maskKey: 'coeur',
+    beadShape: 'circle',
+    paletteMode: 'exact',
+    ignoreLightBackground: false,
+    conflictMode: 'empty_only',
+    existingItems: [],
+  });
+
+  assert.equal(res.matrix.cols, 32);
+  assert.equal(res.matrix.rows, 32);
+  assert.ok(res.itemsToAdd.length > 500 && res.itemsToAdd.length < 1024);
+  assert.ok(res.skippedOutsideMask > 200);
+});
+

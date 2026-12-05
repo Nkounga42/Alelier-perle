@@ -1,7 +1,17 @@
 import React from 'react';
-import { RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   BeadItem,
+  GridCellCoord,
   ImageColorAdjustments,
   PatronTemplate,
   ShapeKind,
@@ -16,7 +26,8 @@ import {
 } from '../utils/patternEngine';
 
 interface InspectorPanelProps {
-  selectedItem: BeadItem | null;
+  selectedCells: GridCellCoord[];
+  selectedItems: BeadItem[];
   backgroundColor: string;
   gridCols: number;
   gridRows: number;
@@ -29,6 +40,14 @@ interface InspectorPanelProps {
     recordHistory?: boolean
   ) => void;
   onUpdateItem: (id: string, patch: Partial<BeadItem>, recordHistory?: boolean) => void;
+  onUpdateSelectedItems: (
+    patch: Partial<Pick<BeadItem, 'shape' | 'color' | 'cellScale' | 'rotation' | 'opacity' | 'name'>>,
+    recordHistory?: boolean
+  ) => void;
+  onMoveSelectedByDelta: (dCol: number, dRow: number, silentIfBlocked?: boolean) => boolean;
+  onFillSelectedCells: () => void;
+  onDeleteSelectedItems: () => void;
+  onClearSelection: () => void;
   onCommitHistory: () => void;
   onDeleteItem: (id: string) => void;
   onChangeBackground: (color: string) => void;
@@ -39,7 +58,8 @@ interface InspectorPanelProps {
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
-  selectedItem,
+  selectedCells,
+  selectedItems,
   backgroundColor,
   gridCols,
   gridRows,
@@ -48,6 +68,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   showThreads,
   onAttemptPlacementUpdate,
   onUpdateItem,
+  onUpdateSelectedItems,
+  onMoveSelectedByDelta,
+  onFillSelectedCells,
+  onDeleteSelectedItems,
+  onClearSelection,
   onCommitHistory,
   onDeleteItem,
   onChangeBackground,
@@ -56,6 +81,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onOpenTemplates,
   onCloseMobile,
 }) => {
+  const singleSelectedItem =
+    selectedItems.length === 1 &&
+    selectedCells.length <= selectedItems[0].colSpan * selectedItems[0].rowSpan
+      ? selectedItems[0]
+      : null;
+  const selectedItem = singleSelectedItem;
+
+  const isMultiMode = selectedCells.length > 0 && !singleSelectedItem;
+
+  const occupiedSelectedCellCount = selectedItems.reduce(
+    (sum, item) => sum + item.colSpan * item.rowSpan,
+    0
+  );
+  const emptySelectedCount = Math.max(
+    0,
+    selectedCells.length - occupiedSelectedCellCount
+  );
+
+  const firstSelectedShapeItem =
+    selectedItems.find((item) => item.kind === 'shape') ?? null;
+
   const handleAdjustmentChange = (
     key: keyof ImageColorAdjustments,
     value: number
@@ -82,6 +128,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       },
       true
     );
+  };
+
+  const handleNudge = (dCol: number, dRow: number) => {
+    if (onMoveSelectedByDelta(dCol, dRow, false)) {
+      onCommitHistory();
+    }
   };
 
   return (
@@ -117,14 +169,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   {selectedItem.name}
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => onDeleteItem(selectedItem.id)}
-                aria-label={`Supprimer ${selectedItem.name}`}
-                className="p-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors shrink-0"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  aria-label="Désélectionner"
+                  title="Désélectionner"
+                  className="p-2 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#14181F] transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteItem(selectedItem.id)}
+                  aria-label={`Supprimer ${selectedItem.name}`}
+                  className="p-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Grid-based Dimensions and Placement (Strict no-overlap) */}
@@ -391,9 +454,244 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </section>
             )}
           </>
+        ) : isMultiMode ? (
+          <>
+            {/* Multi-Cell Selection Header */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E5EB]">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-[#1D4ED8]">
+                  Sélection multiple
+                </p>
+                <h2 className="font-display text-sm font-semibold text-[#14181F] truncate">
+                  {selectedCells.length} case{selectedCells.length > 1 ? 's' : ''} sélectionnée{selectedCells.length > 1 ? 's' : ''}
+                </h2>
+                <p className="text-[11px] text-[#64748B] font-mono-num">
+                  {selectedItems.length} perle{selectedItems.length > 1 ? 's' : ''} · {emptySelectedCount} libre{emptySelectedCount > 1 ? 's' : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  aria-label="Tout désélectionner"
+                  title="Tout désélectionner"
+                  className="p-2 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#14181F] transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                {selectedItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onDeleteSelectedItems}
+                    aria-label="Supprimer les perles sélectionnées"
+                    className="p-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Fill Empty Cells in Selection */}
+            {emptySelectedCount > 0 && (
+              <button
+                type="button"
+                onClick={onFillSelectedCells}
+                className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-xs font-semibold text-white transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  Remplir les cases libres ({emptySelectedCount})
+                </span>
+              </button>
+            )}
+
+            {selectedItems.length > 0 && (
+              <>
+                {/* Group Nudge Controls */}
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                      Déplacer la sélection
+                    </h3>
+                    <span className="text-[11px] text-[#64748B]">Sans superposition</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleNudge(-1, 0)}
+                      aria-label="Déplacer d'une case vers la gauche"
+                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNudge(0, -1)}
+                      aria-label="Déplacer d'une case vers le haut"
+                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNudge(0, 1)}
+                      aria-label="Déplacer d'une case vers le bas"
+                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNudge(1, 0)}
+                      aria-label="Déplacer d'une case vers la droite"
+                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </section>
+
+                {/* Batch Shape & Color */}
+                {firstSelectedShapeItem && (
+                  <section className="space-y-4 pt-3 border-t border-[#E2E5EB]">
+                    <div className="space-y-2">
+                      <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                        Forme des perles sélectionnées
+                      </h3>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {SHAPE_CATALOG.map((shapeDef) => {
+                          const allSame = selectedItems
+                            .filter((i) => i.kind === 'shape')
+                            .every((i) => i.shape === shapeDef.id);
+                          return (
+                            <button
+                              key={shapeDef.id}
+                              type="button"
+                              title={shapeDef.label}
+                              aria-label={`Appliquer ${shapeDef.label} à la sélection`}
+                              onClick={() =>
+                                onUpdateSelectedItems(
+                                  { shape: shapeDef.id as ShapeKind, name: shapeDef.label },
+                                  true
+                                )
+                              }
+                              className={`flex items-center justify-center p-2 rounded-md border transition-colors ${
+                                allSame
+                                  ? 'border-[#1D4ED8] bg-[#EFF6FF]'
+                                  : 'border-[#E2E5EB] bg-white hover:bg-[#F8FAFC]'
+                              }`}
+                            >
+                              <svg width="18" height="18" viewBox="-14 -14 28 28" aria-hidden="true">
+                                <path
+                                  d={getShapeSvgPath(shapeDef.id, 20)}
+                                  fill={firstSelectedShapeItem.color}
+                                  stroke="rgba(15,23,42,0.22)"
+                                  strokeWidth="1.2"
+                                />
+                              </svg>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                        Couleur des perles sélectionnées
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {CURATED_BEAD_PALETTE.map((hex) => {
+                          const allSame = selectedItems
+                            .filter((i) => i.kind === 'shape')
+                            .every((i) => i.color.toLowerCase() === hex.toLowerCase());
+                          return (
+                            <button
+                              key={hex}
+                              type="button"
+                              aria-label={`Appliquer la couleur ${hex} à la sélection`}
+                              onClick={() => onUpdateSelectedItems({ color: hex }, true)}
+                              className={`w-6 h-6 rounded-full border transition-transform ${
+                                allSame
+                                  ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/25 scale-110'
+                                  : 'border-[#CBD5E1] hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: hex }}
+                            />
+                          );
+                        })}
+                        <label
+                          className="inline-flex items-center gap-1.5 px-2.5 h-6 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-[11px] font-medium text-[#334155]"
+                          title="Sélecteur de couleur libre"
+                        >
+                          <input
+                            type="color"
+                            value={firstSelectedShapeItem.color}
+                            onChange={(e) =>
+                              onUpdateSelectedItems({ color: e.target.value }, false)
+                            }
+                            onBlur={onCommitHistory}
+                            className="sr-only"
+                          />
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/15"
+                            style={{ backgroundColor: firstSelectedShapeItem.color }}
+                          />
+                          <span>Autre</span>
+                        </label>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Batch Scale, Rotation & Opacity */}
+                <section className="space-y-3.5 pt-3 border-t border-[#E2E5EB]">
+                  <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                    Réglages groupés
+                  </h3>
+                  <SliderField
+                    id="multi-cell-scale"
+                    label="Taille dans la case"
+                    value={selectedItems[0].cellScale}
+                    min={30}
+                    max={100}
+                    unit="%"
+                    onChange={(val) =>
+                      onUpdateSelectedItems({ cellScale: val }, false)
+                    }
+                    onCommit={onCommitHistory}
+                  />
+                  <SliderField
+                    id="multi-rotation"
+                    label="Rotation"
+                    value={selectedItems[0].rotation}
+                    min={-180}
+                    max={180}
+                    unit="°"
+                    onChange={(val) =>
+                      onUpdateSelectedItems({ rotation: val }, false)
+                    }
+                    onCommit={onCommitHistory}
+                  />
+                  <SliderField
+                    id="multi-opacity"
+                    label="Opacité"
+                    value={selectedItems[0].opacity}
+                    min={10}
+                    max={100}
+                    unit="%"
+                    onChange={(val) =>
+                      onUpdateSelectedItems({ opacity: val }, false)
+                    }
+                    onCommit={onCommitHistory}
+                  />
+                </section>
+              </>
+            )}
+          </>
         ) : (
           <div className="py-4 px-3 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] text-xs text-[#475569] leading-relaxed">
-            Cliquez sur une case active du patron pour poser une perle, ou passez en mode « Sélection » pour déplacer ou ajuster un élément sans superposition.
+            Cliquez sur une case active du patron pour poser une perle, ou passez en mode « Sélection » pour sélectionner une ou plusieurs cases (clic ou glisser-déposer).
           </div>
         )}
 
@@ -424,7 +722,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             label="Colonnes du patron"
             value={gridCols}
             min={5}
-            max={20}
+            max={48}
             unit=" col."
             onChange={(val) => onChangeGridSize(val, gridRows, false)}
             onCommit={onCommitHistory}
@@ -435,7 +733,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             label="Lignes du patron"
             value={gridRows}
             min={5}
-            max={20}
+            max={48}
             unit=" lig."
             onChange={(val) => onChangeGridSize(gridCols, val, false)}
             onCommit={onCommitHistory}

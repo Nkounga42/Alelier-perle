@@ -2,6 +2,7 @@ import {
   BeadItem,
   ExportQuality,
   ExportResolutionPreset,
+  GridCellCoord,
   ImageColorAdjustments,
   PatronMaskKey,
   PatronTemplate,
@@ -775,4 +776,224 @@ export function deleteCustomPatternFromStorage(
     storage.setItem(CUSTOM_PATTERNS_STORAGE_KEY, JSON.stringify(updated));
   }
   return updated;
+}
+
+// Multi-Cell Selection Helpers
+export function cellCoordKey(cell: GridCellCoord): string {
+  return `${cell.col}-${cell.row}`;
+}
+
+export function getCellsInSelectionRect(
+  start: GridCellCoord,
+  end: GridCellCoord,
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number
+): GridCellCoord[] {
+  const minCol = Math.max(1, Math.min(start.col, end.col));
+  const maxCol = Math.min(gridCols, Math.max(start.col, end.col));
+  const minRow = Math.max(1, Math.min(start.row, end.row));
+  const maxRow = Math.min(gridRows, Math.max(start.row, end.row));
+
+  const cells: GridCellCoord[] = [];
+  for (let r = minRow; r <= maxRow; r++) {
+    for (let c = minCol; c <= maxCol; c++) {
+      if (isPatronCellActive(maskKey, c, r, gridCols, gridRows)) {
+        cells.push({ col: c, row: r });
+      }
+    }
+  }
+  return cells;
+}
+
+export function toggleCellInSelection(
+  selected: GridCellCoord[],
+  cell: GridCellCoord
+): GridCellCoord[] {
+  const key = cellCoordKey(cell);
+  const exists = selected.some((c) => cellCoordKey(c) === key);
+  if (exists) {
+    return selected.filter((c) => cellCoordKey(c) !== key);
+  }
+  return [...selected, cell];
+}
+
+export function mergeCellSelections(
+  base: GridCellCoord[],
+  additions: GridCellCoord[]
+): GridCellCoord[] {
+  const seen = new Set(base.map(cellCoordKey));
+  const result = [...base];
+  for (const cell of additions) {
+    const key = cellCoordKey(cell);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(cell);
+    }
+  }
+  return result;
+}
+
+export function filterValidSelectedCells(
+  selected: GridCellCoord[],
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number
+): GridCellCoord[] {
+  const seen = new Set<string>();
+  const result: GridCellCoord[] = [];
+  for (const cell of selected) {
+    if (!isPatronCellActive(maskKey, cell.col, cell.row, gridCols, gridRows)) {
+      continue;
+    }
+    const key = cellCoordKey(cell);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(cell);
+    }
+  }
+  return result;
+}
+
+export function getItemsInSelectedCells(
+  items: BeadItem[],
+  selectedCells: GridCellCoord[]
+): BeadItem[] {
+  if (selectedCells.length === 0) return [];
+  const seenIds = new Set<string>();
+  const matched: BeadItem[] = [];
+  for (const cell of selectedCells) {
+    const hit = findItemAtCell(items, cell.col, cell.row);
+    if (hit && !seenIds.has(hit.id)) {
+      seenIds.add(hit.id);
+      matched.push(hit);
+    }
+  }
+  return matched;
+}
+
+export function moveSelectedItemsByDelta(
+  allItems: BeadItem[],
+  selectedIds: string[],
+  dCol: number,
+  dRow: number,
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number
+): {
+  ok: boolean;
+  items: BeadItem[];
+  reason?: 'out_of_bounds' | 'inactive_cell' | 'overlap';
+} {
+  if (selectedIds.length === 0 || (dCol === 0 && dRow === 0)) {
+    return { ok: true, items: allItems };
+  }
+
+  const selectedSet = new Set(selectedIds);
+  const staticItems = allItems.filter((item) => !selectedSet.has(item.id));
+  const movedMap = new Map<string, BeadItem>();
+
+  for (const item of allItems) {
+    if (!selectedSet.has(item.id)) continue;
+    const candidateRect: GridRect = {
+      col: item.col + dCol,
+      row: item.row + dRow,
+      colSpan: item.colSpan,
+      rowSpan: item.rowSpan,
+    };
+    const check = canPlaceBeadItem(
+      staticItems,
+      candidateRect,
+      maskKey,
+      gridCols,
+      gridRows
+    );
+    if (!check.ok) {
+      return { ok: false, items: allItems, reason: check.reason };
+    }
+    movedMap.set(item.id, {
+      ...item,
+      col: candidateRect.col,
+      row: candidateRect.row,
+    });
+  }
+
+  return {
+    ok: true,
+    items: allItems.map((item) => movedMap.get(item.id) ?? item),
+  };
+}
+
+export function fillSelectedCellsWithBeads(
+  existingItems: BeadItem[],
+  selectedCells: GridCellCoord[],
+  maskKey: PatronMaskKey,
+  gridCols: number,
+  gridRows: number,
+  shape: ShapeKind,
+  color: string,
+  cellScale = 80
+): { items: BeadItem[]; addedCount: number } {
+  const additions: BeadItem[] = [];
+  const def = SHAPE_CATALOG.find((s) => s.id === shape);
+  const baseName = def ? def.label : 'Perle';
+  const seen = new Set<string>();
+
+  for (const cell of selectedCells) {
+    const key = cellCoordKey(cell);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (!isPatronCellActive(maskKey, cell.col, cell.row, gridCols, gridRows)) {
+      continue;
+    }
+    if (findItemAtCell(existingItems, cell.col, cell.row)) {
+      continue;
+    }
+
+    additions.push({
+      id: `bead-${Date.now()}-${cell.row}-${cell.col}-${Math.random().toString(36).slice(2, 6)}`,
+      name: baseName,
+      kind: 'shape',
+      col: cell.col,
+      row: cell.row,
+      colSpan: 1,
+      rowSpan: 1,
+      shape,
+      color,
+      imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+      cellScale,
+      rotation: 0,
+      opacity: 100,
+    });
+  }
+
+  return {
+    items: [...existingItems, ...additions],
+    addedCount: additions.length,
+  };
+}
+
+export function updateSelectedBeadItems(
+  allItems: BeadItem[],
+  selectedIds: string[],
+  patch: Partial<Pick<BeadItem, 'shape' | 'color' | 'cellScale' | 'rotation' | 'opacity' | 'name'>>
+): BeadItem[] {
+  if (selectedIds.length === 0) return allItems;
+  const selectedSet = new Set(selectedIds);
+  return allItems.map((item) => {
+    if (!selectedSet.has(item.id)) return item;
+    if (item.kind === 'image') {
+      return {
+        ...item,
+        cellScale: patch.cellScale ?? item.cellScale,
+        rotation: patch.rotation ?? item.rotation,
+        opacity: patch.opacity ?? item.opacity,
+      };
+    }
+    return {
+      ...item,
+      ...patch,
+    };
+  });
 }

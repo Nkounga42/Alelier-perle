@@ -6,7 +6,6 @@ import {
   MousePointer2,
   Paintbrush,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -28,12 +27,9 @@ interface LeftLibraryPanelProps {
   activeColor: string;
   items: BeadItem[];
   activeCellCount: number;
-  selectedItemId: string | null;
   onChangeToolMode: (mode: BeadToolMode) => void;
   onSelectShape: (shape: ShapeKind) => void;
   onSelectColor: (color: string) => void;
-  onSelectItem: (id: string) => void;
-  onDeleteItem: (id: string) => void;
   onFillEmptyMotif: (mode: RepeatMode) => void;
   onClearGrid: () => void;
   onImportClick: () => void;
@@ -47,12 +43,9 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   activeColor,
   items,
   activeCellCount,
-  selectedItemId,
   onChangeToolMode,
   onSelectShape,
   onSelectColor,
-  onSelectItem,
-  onDeleteItem,
   onFillEmptyMotif,
   onClearGrid,
   onImportClick,
@@ -172,6 +165,12 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   <span>Gomme</span>
                 </button>
               </div>
+
+              {toolMode === 'select' && (
+                <p className="text-[11px] text-[#475569] leading-snug pt-0.5">
+                  Cliquez plusieurs cases ou glissez sur la grille pour sélectionner une zone.
+                </p>
+              )}
             </section>
 
             {/* Bead Shapes */}
@@ -403,63 +402,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                         </span>
                       </li>
                     ))}
-                  </ul>
-                </div>
-
-                <div className="space-y-1.5 pt-2 border-t border-[#E2E5EB]">
-                  <h3 className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wide">
-                    Cases occupées
-                  </h3>
-                  <ul className="space-y-1 max-h-64 overflow-y-auto pr-1">
-                    {items.map((item) => {
-                      const isSelected = item.id === selectedItemId;
-                      return (
-                        <li
-                          key={item.id}
-                          className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md border text-xs ${
-                            isSelected
-                              ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                              : 'border-[#E2E5EB] bg-white hover:bg-[#F8FAFC]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectItem(item.id)}
-                            className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                          >
-                            {item.kind === 'image' && item.imageSrc ? (
-                              <img
-                                src={item.imageSrc}
-                                alt=""
-                                referrerPolicy="no-referrer"
-                                className="w-5 h-5 rounded object-cover border border-[#E2E5EB] shrink-0"
-                              />
-                            ) : (
-                              <svg width="16" height="16" viewBox="-12 -12 24 24" className="shrink-0" aria-hidden="true">
-                                <path
-                                  d={getShapeSvgPath(item.shape ?? 'circle', 16)}
-                                  fill={item.color}
-                                  stroke="rgba(15,23,42,0.22)"
-                                  strokeWidth="1"
-                                />
-                              </svg>
-                            )}
-                            <span className="truncate text-[#14181F]">{item.name}</span>
-                            <span className="font-mono-num text-[10px] text-[#64748B] shrink-0">
-                              C{item.col}·L{item.row}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteItem(item.id)}
-                            aria-label={`Supprimer ${item.name} colonne ${item.col} ligne ${item.row}`}
-                            className="p-1 rounded text-[#94A3B8] hover:text-[#DC2626]"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </li>
-                      );
-                    })}
                   </ul>
                 </div>
               </>

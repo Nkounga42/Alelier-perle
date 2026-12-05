@@ -10,19 +10,26 @@ import {
   deleteCustomPatternFromStorage,
   doGridRectsOverlap,
   fillEmptyCellsWithMotif,
+  fillSelectedCellsWithBeads,
   findFreeSlotForBlock,
+  getCellsInSelectionRect,
   getExportDimensions,
   getExportQualityValue,
+  getItemsInSelectedCells,
   getShapeSvgPath,
   INITIAL_PROJECT_STATE,
   isPatronCellActive,
   loadSavedPatterns,
+  mergeCellSelections,
+  moveSelectedItemsByDelta,
   pushHistoryState,
   redoHistoryState,
   saveCustomPatternToStorage,
   SHAPE_CATALOG,
   summarizeBeadInventory,
+  toggleCellInSelection,
   undoHistoryState,
+  updateSelectedBeadItems,
 } from './patternEngine';
 
 test('isPatronCellActive carves distinct object shapes such as sac and coeur', () => {
@@ -213,4 +220,101 @@ test('custom pattern storage saves, loads, and deletes cleanly', () => {
 
   const afterDelete = deleteCustomPatternFromStorage(loaded[0].id, mockStorage);
   assert.equal(afterDelete.length, 0);
+});
+
+test('multi-cell selection collects active cells, toggles, merges, and resolves items', () => {
+  const rectCells = getCellsInSelectionRect(
+    { col: 1, row: 1 },
+    { col: 4, row: 2 },
+    'sac',
+    12,
+    12
+  );
+  // On sac 12x12, col 1..3 row 1..2 are inactive, col 4 row 1 & 2 are active
+  assert.deepEqual(rectCells, [
+    { col: 4, row: 1 },
+    { col: 4, row: 2 },
+  ]);
+
+  let sel = toggleCellInSelection([], { col: 5, row: 5 });
+  sel = toggleCellInSelection(sel, { col: 6, row: 5 });
+  assert.equal(sel.length, 2);
+  sel = toggleCellInSelection(sel, { col: 5, row: 5 });
+  assert.deepEqual(sel, [{ col: 6, row: 5 }]);
+
+  const merged = mergeCellSelections(sel, [
+    { col: 6, row: 5 },
+    { col: 7, row: 5 },
+  ]);
+  assert.equal(merged.length, 2);
+
+  const b1 = createBeadItem('circle', '#1E3A8A', 6, 5);
+  const b2 = createBeadItem('diamond', '#D97706', 8, 5);
+  const hitItems = getItemsInSelectedCells([b1, b2], merged);
+  assert.deepEqual(
+    hitItems.map((i) => i.id),
+    [b1.id]
+  );
+});
+
+test('moveSelectedItemsByDelta moves adjacent group rigidly and blocks non-selected overlap', () => {
+  const b1 = createBeadItem('circle', '#1E3A8A', 4, 5);
+  const b2 = createBeadItem('circle', '#1E3A8A', 5, 5);
+  const obstacle = createBeadItem('square', '#B91C1C', 7, 5);
+  const items = [b1, b2, obstacle];
+
+  // Shift b1 & b2 right by 1 -> b1 moves into b2's old cell (5,5), b2 moves to (6,5)
+  const validMove = moveSelectedItemsByDelta(
+    items,
+    [b1.id, b2.id],
+    1,
+    0,
+    'libre',
+    10,
+    10
+  );
+  assert.equal(validMove.ok, true);
+  assert.equal(validMove.items.find((i) => i.id === b1.id)?.col, 5);
+  assert.equal(validMove.items.find((i) => i.id === b2.id)?.col, 6);
+
+  // Shift right by 2 -> b2 collides with obstacle at (7,5)
+  const blockedMove = moveSelectedItemsByDelta(
+    items,
+    [b1.id, b2.id],
+    2,
+    0,
+    'libre',
+    10,
+    10
+  );
+  assert.equal(blockedMove.ok, false);
+  assert.equal(blockedMove.reason, 'overlap');
+});
+
+test('fillSelectedCellsWithBeads and updateSelectedBeadItems respect strict no-overlap', () => {
+  const existing = [createBeadItem('diamond', '#D97706', 5, 5)];
+  const selection = [
+    { col: 5, row: 5 },
+    { col: 6, row: 5 },
+    { col: 7, row: 5 },
+  ];
+  const { items, addedCount } = fillSelectedCellsWithBeads(
+    existing,
+    selection,
+    'libre',
+    10,
+    10,
+    'heart',
+    '#B91C1C'
+  );
+  assert.equal(addedCount, 2);
+  assert.equal(items.length, 3);
+  assert.equal(items.find((i) => i.col === 5 && i.row === 5)?.shape, 'diamond');
+
+  const updated = updateSelectedBeadItems(
+    items,
+    items.map((i) => i.id),
+    { color: '#0F766E' }
+  );
+  assert.ok(updated.every((i) => i.color === '#0F766E'));
 });

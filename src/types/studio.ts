@@ -42,6 +42,11 @@ export interface BeadItem {
   opacity: number;
 }
 
+export interface GridCellCoord {
+  col: number;
+  row: number;
+}
+
 export type TemplateCategory = 'accessoire' | 'bijou' | 'objet' | 'libre';
 
 export type PatronMaskKey =
