@@ -5,6 +5,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { AiAssistantPanel } from './components/AiAssistantPanel';
 import { ExportModal } from './components/ExportModal';
 import {
   ImageImportWizardModal,
@@ -13,10 +14,12 @@ import {
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
 import { ProjectsHomeView } from './components/ProjectsHomeView';
+import { SettingsModal } from './components/SettingsModal';
 import { TemplateLibraryModal } from './components/TemplateLibraryModal';
 import { TopToolbar } from './components/TopToolbar';
 import { UnsavedChangesModal } from './components/UnsavedChangesModal';
 import { WorkspaceCanvas } from './components/WorkspaceCanvas';
+import { AiChatMessage, AiSettings, CompiledAiDesign } from './types/ai';
 import {
   BeadItem,
   BeadToolMode,
@@ -28,6 +31,19 @@ import {
   ShapeKind,
   WeavingType,
 } from './types/studio';
+import {
+  buildAiDesignerSystemPrompt,
+  compileAiDesignToProjectState,
+  extractJsonFromAiResponse,
+} from './utils/aiDesigner';
+import { callAiProvider } from './utils/aiProviders';
+import {
+  AI_PROVIDERS,
+  getActiveApiKey,
+  getActiveModel,
+  loadAiSettings,
+  saveAiSettings,
+} from './utils/aiSettings';
 import { exportProjectFile } from './utils/canvasExporter';
 import {
   buildMirroredItems,
@@ -50,6 +66,7 @@ import {
   getMirroredCell,
   getMirroredRect,
   getTemplateById,
+  resolveMirrorAxisPos,
   HistoryState,
   INITIAL_PROJECT_STATE,
   loadProjectsFromStorage,
@@ -125,9 +142,18 @@ export default function App() {
   const [isUnsavedModalOpen, setIsUnsavedModalOpen] = useState(false);
   const [importQueue, setImportQueue] = useState<ImportedImageCandidate[]>([]);
 
+  const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
+  const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [autoApplyAiDesign, setAutoApplyAiDesign] = useState(true);
+  const [appliedAiMessageId, setAppliedAiMessageId] = useState<string | null>(null);
+
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [mirrorEnabled, setMirrorEnabled] = useState(false);
   const [mirrorDirection, setMirrorDirection] = useState<MirrorDirection | null>(null);
+  const [mirrorAxisRatio, setMirrorAxisRatio] = useState(0.5);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -354,6 +380,7 @@ export default function App() {
         isTemplatesOpen ||
         isExportOpen ||
         isUnsavedModalOpen ||
+        isSettingsOpen ||
         importQueue.length > 0
       ) {
         return;
@@ -435,6 +462,7 @@ export default function App() {
     isTemplatesOpen,
     isExportOpen,
     isUnsavedModalOpen,
+    isSettingsOpen,
     importQueue.length,
     handleSaveCurrentProject,
     handleUndo,
@@ -469,8 +497,23 @@ export default function App() {
       }
 
       const newBead = createBeadItem(activeShape, activeColor, col, row);
+      const mirrorAxisPos = mirrorDirection
+        ? resolveMirrorAxisPos(
+            mirrorDirection,
+            mirrorAxisRatio,
+            current.gridCols,
+            current.gridRows
+          )
+        : 0;
       const mirrorCell = mirrorDirection
-        ? getMirroredCell(col, row, mirrorDirection, current.gridCols, current.gridRows)
+        ? getMirroredCell(
+            col,
+            row,
+            mirrorDirection,
+            current.gridCols,
+            current.gridRows,
+            mirrorAxisPos
+          )
         : null;
       applyProjectChange(
         (prev) => {
@@ -511,7 +554,7 @@ export default function App() {
         mirrorCell ? [{ col, row }, mirrorCell] : [{ col, row }]
       );
     },
-    [activeShape, activeColor, applyProjectChange, showToast, mirrorDirection]
+    [activeShape, activeColor, applyProjectChange, showToast, mirrorDirection, mirrorAxisRatio]
   );
 
   // Paint existing bead color on cell (col, row) without adding or overlapping
@@ -522,12 +565,19 @@ export default function App() {
       if (!res.changed) return;
       let nextItems = res.items;
       if (mirrorDirection) {
+        const mirrorAxisPos = resolveMirrorAxisPos(
+          mirrorDirection,
+          mirrorAxisRatio,
+          current.gridCols,
+          current.gridRows
+        );
         const mirrorCell = getMirroredCell(
           col,
           row,
           mirrorDirection,
           current.gridCols,
-          current.gridRows
+          current.gridRows,
+          mirrorAxisPos
         );
         if (mirrorCell) {
           nextItems = paintBeadColorAtCell(
@@ -545,7 +595,7 @@ export default function App() {
       liveProjectRef.current = nextProject;
       applyProjectChange(() => nextProject, false);
     },
-    [activeColor, applyProjectChange, mirrorDirection]
+    [activeColor, applyProjectChange, mirrorDirection, mirrorAxisRatio]
   );
 
   // Erase item occupying cell (col, row)
@@ -560,6 +610,12 @@ export default function App() {
       ];
       const removeIds = new Set([hit.id]);
       if (mirrorDirection) {
+        const mirrorAxisPos = resolveMirrorAxisPos(
+          mirrorDirection,
+          mirrorAxisRatio,
+          current.gridCols,
+          current.gridRows
+        );
         const mirrorRect = getMirroredRect(
           {
             col: hit.col,
@@ -569,7 +625,8 @@ export default function App() {
           },
           mirrorDirection,
           current.gridCols,
-          current.gridRows
+          current.gridRows,
+          mirrorAxisPos
         );
         if (mirrorRect) {
           const mirrorHit = findItemAtCell(
@@ -609,7 +666,7 @@ export default function App() {
         )
       );
     },
-    [applyProjectChange, mirrorDirection]
+    [applyProjectChange, mirrorDirection, mirrorAxisRatio]
   );
 
   const handleToggleSelectCell = useCallback((cell: GridCellCoord) => {
@@ -1189,7 +1246,13 @@ export default function App() {
         direction,
         current.gridCols,
         current.gridRows,
-        tpl.maskKey
+        tpl.maskKey,
+        resolveMirrorAxisPos(
+          direction,
+          mirrorAxisRatio,
+          current.gridCols,
+          current.gridRows
+        )
       );
       if (additions.length === 0) {
         showToast('Aucune perle à reproduire de ce côté.');
@@ -1206,7 +1269,7 @@ export default function App() {
         `${additions.length} perle${additions.length > 1 ? 's' : ''} reproduite${additions.length > 1 ? 's' : ''} en miroir.`
       );
     },
-    [mirrorDirection, applyProjectChange, showToast]
+    [mirrorDirection, mirrorAxisRatio, applyProjectChange, showToast]
   );
 
   const handleExport = useCallback(
@@ -1217,6 +1280,207 @@ export default function App() {
       );
     },
     [project, activeTemplate, showToast]
+  );
+
+  const isActiveAiConfigured = useMemo(
+    () => getActiveApiKey(aiSettings).length > 0,
+    [aiSettings]
+  );
+
+  const handleSaveAiSettings = useCallback(
+    (next: AiSettings) => {
+      const saved = saveAiSettings(next);
+      setAiSettings(saved);
+      const providerName = AI_PROVIDERS[saved.activeProvider].shortName;
+      showToast(`Paramètres IA (${providerName}) enregistrés.`);
+    },
+    [showToast]
+  );
+
+  const handleOpenAiCreationPage = useCallback(() => {
+    const tpl = getTemplateById('planche-libre');
+    const nextState: ProjectState = {
+      templateId: tpl.id,
+      backgroundColor: '#FFFFFF',
+      gridCols: tpl.defaultCols,
+      gridRows: tpl.defaultRows,
+      showThreads: false,
+      showGrid: true,
+      weavingType: selectedWeavingType,
+      items: [],
+    };
+    const newId = `proj-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    committedSnapshotRef.current = nextState;
+    liveProjectRef.current = nextState;
+    setDraftProjectMeta({ id: newId, name: 'Nouveau design IA' });
+    setSavedSnapshot(null);
+    setIsUnsavedModalOpen(false);
+    setActiveProjectId(newId);
+    setHistory(createHistory(nextState));
+    setSelectedCells([]);
+    setScreen('editor');
+    setIsAiAssistantOpen(true);
+  }, [selectedWeavingType]);
+
+  const handleApplyAiDesign = useCallback(
+    (compiled: CompiledAiDesign, messageId: string) => {
+      setAppliedAiMessageId(messageId);
+      setSelectedCells([]);
+
+      if (screen === 'home') {
+        const newId = `proj-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        committedSnapshotRef.current = compiled.state;
+        liveProjectRef.current = compiled.state;
+        setDraftProjectMeta({ id: newId, name: compiled.projectName });
+        setSavedSnapshot(null);
+        setIsUnsavedModalOpen(false);
+        setActiveProjectId(newId);
+        setHistory(createHistory(compiled.state));
+        setSelectedWeavingType(compiled.state.weavingType);
+        setScreen('editor');
+        showToast(
+          `Design « ${compiled.projectName} » créé (${compiled.beadCount} perles).`
+        );
+        return;
+      }
+
+      applyProjectChange(() => compiled.state, true);
+      setSelectedWeavingType(compiled.state.weavingType);
+      const existing = projects.find((p) => p.id === activeProjectId);
+      if (!existing && draftProjectMeta) {
+        setDraftProjectMeta({ id: activeProjectId, name: compiled.projectName });
+      }
+      showToast(
+        `Design « ${compiled.projectName} » appliqué (${compiled.beadCount} perles).`
+      );
+    },
+    [screen, applyProjectChange, projects, activeProjectId, draftProjectMeta, showToast]
+  );
+
+  const handleSendAiMessage = useCallback(
+    async (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!trimmed || isAiLoading) return;
+
+      const provider = aiSettings.activeProvider;
+      const apiKey = getActiveApiKey(aiSettings);
+      const model = getActiveModel(aiSettings);
+
+      const userMsg: AiChatMessage = {
+        id: `ai-msg-u-${Date.now()}`,
+        role: 'user',
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+      };
+
+      const nextHistory = [...aiMessages, userMsg];
+      setAiMessages(nextHistory);
+
+      if (!apiKey) {
+        const errorMsg: AiChatMessage = {
+          id: `ai-msg-a-${Date.now()}`,
+          role: 'assistant',
+          content: `Aucune clé API configurée pour ${AI_PROVIDERS[provider].shortName}.`,
+          createdAt: new Date().toISOString(),
+          provider,
+          model,
+          error: `Ajoutez votre clé API ${AI_PROVIDERS[provider].shortName} dans les Paramètres pour générer des motifs.`,
+        };
+        setAiMessages((prev) => [...prev, errorMsg]);
+        return;
+      }
+
+      setIsAiLoading(true);
+      try {
+        const currentContext =
+          screen === 'editor'
+            ? { state: liveProjectRef.current, name: activeProjectName }
+            : null;
+
+        const systemPrompt = buildAiDesignerSystemPrompt(currentContext);
+        const conversationPayload = nextHistory.slice(-10).map((m) => ({
+          role: m.role,
+          content:
+            m.role === 'assistant' && m.design
+              ? `${m.content}\n[Design généré : ${m.design.projectName}, ${m.design.state.gridCols}x${m.design.state.gridRows}, ${m.design.beadCount} perles]`
+              : m.content,
+        }));
+
+        let usedModel = model;
+        const rawResponse = await callAiProvider({
+          provider,
+          apiKey,
+          model,
+          systemPrompt,
+          messages: conversationPayload,
+          expectJson: true,
+          onModelResolved: (resolvedModel) => {
+            usedModel = resolvedModel;
+            setAiSettings((prev) => {
+              const updated = saveAiSettings({
+                ...prev,
+                models: {
+                  ...prev.models,
+                  [provider]: resolvedModel,
+                },
+              });
+              return updated;
+            });
+          },
+        });
+
+        const parsed = extractJsonFromAiResponse(rawResponse);
+        const compiled = parsed.design
+          ? compileAiDesignToProjectState(
+              parsed.design,
+              screen === 'editor' ? liveProjectRef.current : undefined
+            )
+          : null;
+
+        const assistantMsgId = `ai-msg-a-${Date.now()}`;
+        const assistantMsg: AiChatMessage = {
+          id: assistantMsgId,
+          role: 'assistant',
+          content: parsed.message,
+          createdAt: new Date().toISOString(),
+          provider,
+          model: usedModel,
+          design: compiled && compiled.beadCount > 0 ? compiled : null,
+        };
+
+        setAiMessages((prev) => [...prev, assistantMsg]);
+
+        if (autoApplyAiDesign && compiled && compiled.beadCount > 0) {
+          handleApplyAiDesign(compiled, assistantMsgId);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Une erreur est survenue lors de la génération.';
+        const errorMsg: AiChatMessage = {
+          id: `ai-msg-e-${Date.now()}`,
+          role: 'assistant',
+          content: 'Impossible de finaliser cette demande avec l’IA.',
+          createdAt: new Date().toISOString(),
+          provider,
+          model,
+          error: message,
+        };
+        setAiMessages((prev) => [...prev, errorMsg]);
+      } finally {
+        setIsAiLoading(false);
+      }
+    },
+    [
+      isAiLoading,
+      aiSettings,
+      aiMessages,
+      screen,
+      activeProjectName,
+      autoApplyAiDesign,
+      handleApplyAiDesign,
+    ]
   );
 
   return (
@@ -1255,6 +1519,8 @@ export default function App() {
                 onOpenProject={handleOpenProject}
                 onNewProjectClick={() => setIsTemplatesOpen(true)}
                 onImportNewProjectClick={handleImportNewProjectClick}
+                onOpenAiAssistant={handleOpenAiCreationPage}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onRenameProject={handleRenameProject}
                 onCopyProject={handleCopyProject}
                 onDuplicateProject={handleDuplicateProject}
@@ -1287,11 +1553,80 @@ export default function App() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onSaveProject={handleSaveCurrentProject}
+            onOpenAiAssistant={() => setIsAiAssistantOpen((v) => !v)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            isAiOpen={isAiAssistantOpen}
+            isAiConfigured={isActiveAiConfigured}
             onToggleMobileRight={() => setMobileRightOpen((v) => !v)}
           />
 
           {/* Main Studio Workspace + Android Bottom Bar */}
           <div className="flex-1 flex min-h-0 relative">
+            {/* Docked Left AI Assistant Panel (Desktop >= md) */}
+            {isAiAssistantOpen && (
+              <div className="hidden md:flex h-full">
+                <AiAssistantPanel
+                  settings={aiSettings}
+                  messages={aiMessages}
+                  isLoading={isAiLoading}
+                  autoApplyDesign={autoApplyAiDesign}
+                  appliedMessageId={appliedAiMessageId}
+                  onToggleAutoApply={setAutoApplyAiDesign}
+                  onSendMessage={handleSendAiMessage}
+                  onApplyDesign={handleApplyAiDesign}
+                  onClearConversation={() => {
+                    setAiMessages([]);
+                    setAppliedAiMessageId(null);
+                  }}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
+                  onClose={() => setIsAiAssistantOpen(false)}
+                />
+              </div>
+            )}
+
+            {/* Mobile Left AI Assistant Drawer (< md) */}
+            <AnimatePresence>
+              {isAiAssistantOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="fixed inset-0 z-40 flex justify-start md:hidden bg-[#0F172A]/40"
+                >
+                  <motion.div
+                    initial={{ x: '-100%' }}
+                    animate={{ x: 0 }}
+                    exit={{ x: '-100%' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+                    className="h-full flex"
+                  >
+                    <AiAssistantPanel
+                      settings={aiSettings}
+                      messages={aiMessages}
+                      isLoading={isAiLoading}
+                      autoApplyDesign={autoApplyAiDesign}
+                      appliedMessageId={appliedAiMessageId}
+                      onToggleAutoApply={setAutoApplyAiDesign}
+                      onSendMessage={handleSendAiMessage}
+                      onApplyDesign={handleApplyAiDesign}
+                      onClearConversation={() => {
+                        setAiMessages([]);
+                        setAppliedAiMessageId(null);
+                      }}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                      onClose={() => setIsAiAssistantOpen(false)}
+                    />
+                  </motion.div>
+                  <div
+                    className="flex-1"
+                    onClick={() => setIsAiAssistantOpen(false)}
+                    aria-hidden="true"
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             {/* Central Canvas + Absolute Bottom-0 Android Navigation Bar */}
             <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
               <WorkspaceCanvas
@@ -1335,6 +1670,8 @@ export default function App() {
                   showToast('Case hors de la forme du patron de l’objet.')
                 }
                 mirrorDirection={mirrorDirection}
+                mirrorAxisRatio={mirrorAxisRatio}
+                onMirrorAxisChange={setMirrorAxisRatio}
               />
 
               <LeftLibraryPanel
@@ -1544,6 +1881,13 @@ export default function App() {
           setScreen('home');
         }}
         onCancel={() => setIsUnsavedModalOpen(false)}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        settings={aiSettings}
+        onSaveSettings={handleSaveAiSettings}
+        onClose={() => setIsSettingsOpen(false)}
       />
 
       {/* Feedback Toast */}

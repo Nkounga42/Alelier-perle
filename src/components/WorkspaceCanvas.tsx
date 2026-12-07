@@ -44,6 +44,7 @@ import {
   getShapeSvgPath,
   isPatronCellActive,
   mergeCellSelections,
+  resolveMirrorAxisPos,
   SHAPE_CATALOG,
   TOOL_SHORTCUTS,
 } from '../utils/patternEngine';
@@ -82,6 +83,8 @@ interface WorkspaceCanvasProps {
   onDropFiles: (files: FileList) => void;
   onInactiveCellClick: () => void;
   mirrorDirection?: MirrorDirection | null;
+  mirrorAxisRatio?: number;
+  onMirrorAxisChange?: (ratio: number) => void;
 }
 
 const CELL_SIZE = 100;
@@ -182,6 +185,8 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   onDropFiles,
   onInactiveCellClick,
   mirrorDirection = null,
+  mirrorAxisRatio = 0.5,
+  onMirrorAxisChange,
 }) => {
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
   const [isChordPanning, setIsChordPanning] = useState<boolean>(false);
@@ -403,6 +408,51 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
 
   const virtualWidth = Math.max(1, project.gridCols) * CELL_SIZE;
   const virtualHeight = Math.max(1, project.gridRows) * CELL_SIZE;
+
+  const mirrorAxisDragRef = useRef(false);
+  const mirrorIsHorizontal =
+    mirrorDirection === 'left' || mirrorDirection === 'right';
+  const mirrorAxisCells = mirrorDirection
+    ? resolveMirrorAxisPos(
+        mirrorDirection,
+        mirrorAxisRatio,
+        project.gridCols,
+        project.gridRows
+      )
+    : 0;
+  const mirrorAxisPx = mirrorAxisCells * CELL_SIZE;
+  const mirrorZoneRect = mirrorDirection
+    ? mirrorIsHorizontal
+      ? mirrorDirection === 'left'
+        ? {
+            x: mirrorAxisPx,
+            y: 0,
+            width: virtualWidth - mirrorAxisPx,
+            height: virtualHeight,
+          }
+        : { x: 0, y: 0, width: mirrorAxisPx, height: virtualHeight }
+      : mirrorDirection === 'top'
+        ? {
+            x: 0,
+            y: mirrorAxisPx,
+            width: virtualWidth,
+            height: virtualHeight - mirrorAxisPx,
+          }
+        : { x: 0, y: 0, width: virtualWidth, height: mirrorAxisPx }
+    : null;
+
+  const updateMirrorAxisFromClient = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg || !mirrorDirection || !onMirrorAxisChange) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dim = mirrorIsHorizontal ? project.gridCols : project.gridRows;
+    const rel = mirrorIsHorizontal
+      ? (clientX - rect.left) / rect.width
+      : (clientY - rect.top) / rect.height;
+    const posCells = Math.min(dim, Math.max(0, rel * dim));
+    onMirrorAxisChange(Math.round(posCells * 2) / 2 / dim);
+  };
 
   const { cells, activeCount, threadSegments } = useMemo(() => {
     const cellList: Array<{ c: number; r: number; active: boolean }> = [];
@@ -1287,6 +1337,19 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     </g>
                   )}
 
+                  {/* Mirror Target Zone (translucent area receiving mirrored beads) */}
+                  {mirrorZoneRect && (
+                    <rect
+                      data-testid="mirror-target-zone"
+                      x={mirrorZoneRect.x}
+                      y={mirrorZoneRect.y}
+                      width={mirrorZoneRect.width}
+                      height={mirrorZoneRect.height}
+                      fill="rgba(245, 158, 11, 0.10)"
+                      pointerEvents="none"
+                    />
+                  )}
+
                   {/* Non-overlapping Beads & Placed Images */}
                   <g>
                     {project.items.map((item) => {
@@ -1512,37 +1575,70 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                       />
                     )}
 
-                  {/* Mirror Axis Guide Line */}
+                  {/* Mirror Axis Guide Line (draggable) */}
                   {mirrorDirection && (
-                    <line
-                      data-testid="mirror-axis-line"
-                      x1={
-                        mirrorDirection === 'left' || mirrorDirection === 'right'
-                          ? (project.gridCols * CELL_SIZE) / 2
-                          : 0
-                      }
-                      y1={
-                        mirrorDirection === 'top' || mirrorDirection === 'bottom'
-                          ? (project.gridRows * CELL_SIZE) / 2
-                          : 0
-                      }
-                      x2={
-                        mirrorDirection === 'left' || mirrorDirection === 'right'
-                          ? (project.gridCols * CELL_SIZE) / 2
-                          : virtualWidth
-                      }
-                      y2={
-                        mirrorDirection === 'top' || mirrorDirection === 'bottom'
-                          ? (project.gridRows * CELL_SIZE) / 2
-                          : virtualHeight
-                      }
-                      stroke="#F59E0B"
-                      strokeWidth={4}
-                      strokeDasharray="14 8"
-                      strokeLinecap="round"
-                      opacity={0.85}
-                      pointerEvents="none"
-                    />
+                    <g data-testid="mirror-axis-group">
+                      <line
+                        data-testid="mirror-axis-line"
+                        x1={
+                          mirrorIsHorizontal ? mirrorAxisPx : 0
+                        }
+                        y1={
+                          mirrorIsHorizontal ? 0 : mirrorAxisPx
+                        }
+                        x2={
+                          mirrorIsHorizontal ? mirrorAxisPx : virtualWidth
+                        }
+                        y2={
+                          mirrorIsHorizontal ? virtualHeight : mirrorAxisPx
+                        }
+                        stroke="#F59E0B"
+                        strokeWidth={4}
+                        strokeDasharray="14 8"
+                        strokeLinecap="round"
+                        opacity={0.85}
+                        pointerEvents="none"
+                      />
+                      <line
+                        data-testid="mirror-axis-handle"
+                        x1={mirrorIsHorizontal ? mirrorAxisPx : 0}
+                        y1={mirrorIsHorizontal ? 0 : mirrorAxisPx}
+                        x2={mirrorIsHorizontal ? mirrorAxisPx : virtualWidth}
+                        y2={mirrorIsHorizontal ? virtualHeight : mirrorAxisPx}
+                        stroke="transparent"
+                        strokeWidth={22}
+                        style={{
+                          cursor: mirrorIsHorizontal ? 'ew-resize' : 'ns-resize',
+                          pointerEvents: 'stroke',
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          mirrorAxisDragRef.current = true;
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // Pointer capture unsupported
+                          }
+                          updateMirrorAxisFromClient(e.clientX, e.clientY);
+                        }}
+                        onPointerMove={(e) => {
+                          if (!mirrorAxisDragRef.current) return;
+                          updateMirrorAxisFromClient(e.clientX, e.clientY);
+                        }}
+                        onPointerUp={(e) => {
+                          mirrorAxisDragRef.current = false;
+                          try {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          } catch {
+                            // Pointer capture unsupported
+                          }
+                        }}
+                        onPointerCancel={() => {
+                          mirrorAxisDragRef.current = false;
+                        }}
+                      />
+                    </g>
                   )}
 
                   {/* Live Marquee Drag Selection Box */}

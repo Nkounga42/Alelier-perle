@@ -732,21 +732,45 @@ export function isHorizontalMirror(direction: MirrorDirection): boolean {
   return direction === 'left' || direction === 'right';
 }
 
+/**
+ * Resolves the mirror axis position (in cell units along the mirrored axis)
+ * from a 0..1 ratio. Snapped to half-cell steps so cells always map cleanly.
+ */
+export function resolveMirrorAxisPos(
+  direction: MirrorDirection,
+  ratio: number,
+  gridCols: number,
+  gridRows: number
+): number {
+  const dim = Math.max(1, isHorizontalMirror(direction) ? gridCols : gridRows);
+  const pos = Math.min(dim, Math.max(0, ratio * dim));
+  const snapped = Math.round(pos * 2) / 2;
+  return Math.min(dim, Math.max(0, snapped));
+}
+
+function defaultMirrorAxis(
+  direction: MirrorDirection,
+  gridCols: number,
+  gridRows: number
+): number {
+  return isHorizontalMirror(direction) ? gridCols / 2 : gridRows / 2;
+}
+
 /** True when the 1-based cell lies strictly on the source side of the mirror axis. */
 export function isCellOnMirrorSourceSide(
   col: number,
   row: number,
   direction: MirrorDirection,
   gridCols: number,
-  gridRows: number
+  gridRows: number,
+  axisPos?: number
 ): boolean {
+  const axis = axisPos ?? defaultMirrorAxis(direction, gridCols, gridRows);
   if (isHorizontalMirror(direction)) {
     const center = col - 0.5;
-    const axis = gridCols / 2;
     return direction === 'left' ? center < axis : center > axis;
   }
   const center = row - 0.5;
-  const axis = gridRows / 2;
   return direction === 'top' ? center < axis : center > axis;
 }
 
@@ -756,17 +780,19 @@ export function getMirroredCell(
   row: number,
   direction: MirrorDirection,
   gridCols: number,
-  gridRows: number
+  gridRows: number,
+  axisPos?: number
 ): GridCellCoord | null {
-  if (!isCellOnMirrorSourceSide(col, row, direction, gridCols, gridRows)) {
+  if (!isCellOnMirrorSourceSide(col, row, direction, gridCols, gridRows, axisPos)) {
     return null;
   }
+  const axis = axisPos ?? defaultMirrorAxis(direction, gridCols, gridRows);
   if (isHorizontalMirror(direction)) {
-    const mCol = gridCols - col + 1;
+    const mCol = Math.floor(2 * axis - (col - 0.5)) + 1;
     if (mCol < 1 || mCol > gridCols) return null;
     return { col: mCol, row };
   }
-  const mRow = gridRows - row + 1;
+  const mRow = Math.floor(2 * axis - (row - 0.5)) + 1;
   if (mRow < 1 || mRow > gridRows) return null;
   return { col, row: mRow };
 }
@@ -776,17 +802,17 @@ export function getMirroredRect(
   rect: GridRect,
   direction: MirrorDirection,
   gridCols: number,
-  gridRows: number
+  gridRows: number,
+  axisPos?: number
 ): GridRect | null {
-  const centerCol = rect.col - 0.5 + rect.colSpan / 2;
-  const centerRow = rect.row - 0.5 + rect.rowSpan / 2;
+  const axis = axisPos ?? defaultMirrorAxis(direction, gridCols, gridRows);
 
   if (isHorizontalMirror(direction)) {
-    const axis = gridCols / 2;
-    const onSource =
-      direction === 'left' ? centerCol < axis : centerCol > axis;
+    const center = rect.col - 1 + rect.colSpan / 2;
+    const onSource = direction === 'left' ? center < axis : center > axis;
     if (!onSource) return null;
-    const newCol = gridCols - rect.col - rect.colSpan + 2;
+    const leftEdge = 2 * axis - (rect.col - 1 + rect.colSpan);
+    const newCol = Math.floor(leftEdge) + 1;
     if (newCol < 1 || newCol + rect.colSpan - 1 > gridCols) return null;
     return {
       col: newCol,
@@ -796,10 +822,11 @@ export function getMirroredRect(
     };
   }
 
-  const axis = gridRows / 2;
-  const onSource = direction === 'top' ? centerRow < axis : centerRow > axis;
+  const center = rect.row - 1 + rect.rowSpan / 2;
+  const onSource = direction === 'top' ? center < axis : center > axis;
   if (!onSource) return null;
-  const newRow = gridRows - rect.row - rect.rowSpan + 2;
+  const topEdge = 2 * axis - (rect.row - 1 + rect.rowSpan);
+  const newRow = Math.floor(topEdge) + 1;
   if (newRow < 1 || newRow + rect.rowSpan - 1 > gridRows) return null;
   return {
     col: rect.col,
@@ -818,7 +845,8 @@ export function buildMirroredItems(
   direction: MirrorDirection,
   gridCols: number,
   gridRows: number,
-  maskKey: PatronMaskKey
+  maskKey: PatronMaskKey,
+  axisPos?: number
 ): BeadItem[] {
   const additions: BeadItem[] = [];
   const occupied = [...items];
@@ -833,7 +861,8 @@ export function buildMirroredItems(
       },
       direction,
       gridCols,
-      gridRows
+      gridRows,
+      axisPos
     );
     if (!mirrored) return;
 

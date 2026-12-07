@@ -12,7 +12,9 @@ import {
   Pencil,
   Plus,
   Search,
+  Settings,
   Share2,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -33,6 +35,8 @@ interface ProjectsHomeViewProps {
   onOpenProject: (entry: SavedProjectEntry) => void;
   onNewProjectClick: () => void;
   onImportNewProjectClick: () => void;
+  onOpenAiAssistant?: () => void;
+  onOpenSettings?: () => void;
   onRenameProject: (id: string, nextName: string) => void;
   onCopyProject: (entry: SavedProjectEntry) => void;
   onDuplicateProject: (id: string) => void;
@@ -67,6 +71,8 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
   onOpenProject,
   onNewProjectClick,
   onImportNewProjectClick,
+  onOpenAiAssistant,
+  onOpenSettings,
   onRenameProject,
   onCopyProject,
   onDuplicateProject,
@@ -209,7 +215,33 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-         
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Paramètres et clés API"
+              title="Paramètres et clés API"
+              data-testid="home-settings-button"
+              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#334155] bg-transparent hover:bg-[#F5F6F8] md:bg-[#F5F6F8] md:hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
+            >
+              <Settings className="w-4 h-4 text-[#475569]" aria-hidden="true" />
+              <span className="hidden lg:inline">Paramètres</span>
+            </button>
+          )}
+
+          {onOpenAiAssistant && (
+            <button
+              type="button"
+              onClick={onOpenAiAssistant}
+              aria-label="Créer avec l'IA"
+              title="Créer un design avec l'IA"
+              data-testid="home-ai-button"
+              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-semibold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] transition-colors whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+              <span className="hidden md:inline">Créer avec l’IA</span>
+            </button>
+          )}
 
           <button
             type="button"

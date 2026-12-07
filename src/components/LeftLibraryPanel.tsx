@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Eraser,
   FlipHorizontal2,
   ImagePlus,
@@ -59,15 +55,74 @@ const SHEET_TITLES: Record<BottomSheetTab, string> = {
   inventory: 'Inventaire des perles',
 };
 
+const MirrorDirectionGlyph: React.FC<{ direction: MirrorDirection }> = ({
+  direction,
+}) => {
+  const isHorizontal = direction === 'left' || direction === 'right';
+  const sourceRect =
+    direction === 'left'
+      ? { x: 3, y: 3, width: 13, height: 26 }
+      : direction === 'right'
+        ? { x: 16, y: 3, width: 13, height: 26 }
+        : direction === 'top'
+          ? { x: 3, y: 3, width: 26, height: 13 }
+          : { x: 3, y: 16, width: 26, height: 13 };
+  const arrowPoints =
+    direction === 'left'
+      ? '20,14 26,16 20,18'
+      : direction === 'right'
+        ? '12,14 6,16 12,18'
+        : direction === 'top'
+          ? '14,20 16,26 18,20'
+          : '14,12 16,6 18,12';
+
+  return (
+    <svg viewBox="0 0 32 32" className="w-7 h-7" aria-hidden="true">
+      <rect
+        x="2.5"
+        y="2.5"
+        width="27"
+        height="27"
+        rx="5"
+        fill="#F8FAFC"
+        stroke="#CBD5E1"
+        strokeWidth="1.2"
+      />
+      <rect {...sourceRect} fill="rgba(245, 158, 11, 0.30)" />
+      {isHorizontal ? (
+        <line
+          x1="16"
+          y1="3"
+          x2="16"
+          y2="29"
+          stroke="#F59E0B"
+          strokeWidth="1.4"
+          strokeDasharray="3 2"
+        />
+      ) : (
+        <line
+          x1="3"
+          y1="16"
+          x2="29"
+          y2="16"
+          stroke="#F59E0B"
+          strokeWidth="1.4"
+          strokeDasharray="3 2"
+        />
+      )}
+      <polygon points={arrowPoints} fill="#F59E0B" />
+    </svg>
+  );
+};
+
 const MIRROR_DIRECTIONS: Array<{
   id: MirrorDirection;
   label: string;
-  icon: React.ReactNode;
 }> = [
-  { id: 'top', label: 'Haut', icon: <ArrowUp className="w-4 h-4" aria-hidden="true" /> },
-  { id: 'bottom', label: 'Bas', icon: <ArrowDown className="w-4 h-4" aria-hidden="true" /> },
-  { id: 'left', label: 'Gauche', icon: <ArrowLeft className="w-4 h-4" aria-hidden="true" /> },
-  { id: 'right', label: 'Droite', icon: <ArrowRight className="w-4 h-4" aria-hidden="true" /> },
+  { id: 'top', label: 'Haut' },
+  { id: 'bottom', label: 'Bas' },
+  { id: 'left', label: 'Gauche' },
+  { id: 'right', label: 'Droite' },
 ];
 
 export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
@@ -431,7 +486,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                 : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#14181F]'
                             }`}
                           >
-                            {dir.icon}
+                            <MirrorDirectionGlyph direction={dir.id} />
                             <span>{dir.label}</span>
                           </button>
                         );
@@ -439,7 +494,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     </div>
                     <p className="text-[11px] text-[#64748B] leading-snug">
                       {mirrorDirection
-                        ? 'Une ligne sur le canevas marque l’axe. Les perles posées du côté choisi sont reproduites à l’opposé.'
+                        ? 'La zone ambrée montre où les perles seront reproduites. Déplacez la ligne pointillée pour ajuster l’axe.'
                         : 'Choisissez un côté : les perles existantes seront reproduites en miroir et les nouvelles poses suivront la symétrie.'}
                     </p>
                   </>
