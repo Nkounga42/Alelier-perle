@@ -12,6 +12,9 @@ export type RepeatMode = 'grid' | 'brick' | 'mirror';
 
 export type WeavingType = 'loom' | 'peyote';
 
+/** Source side mirrored across the central axis of the grid */
+export type MirrorDirection = 'left' | 'right' | 'top' | 'bottom';
+
 export type BeadToolMode = 'draw' | 'paint' | 'select' | 'erase';
 
 export interface ImageColorAdjustments {

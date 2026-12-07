@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Eraser,
+  FlipHorizontal2,
   ImagePlus,
   ListChecks,
   MousePointer2,
@@ -12,6 +17,7 @@ import {
 import {
   BeadItem,
   BeadToolMode,
+  MirrorDirection,
   ShapeKind,
 } from '../types/studio';
 import {
@@ -24,18 +30,22 @@ import {
 } from '../utils/patternEngine';
 import { BeadColorPalette } from './BeadColorPalette';
 
-type BottomSheetTab = 'tools' | 'shapes' | 'colors' | 'inventory';
+type BottomSheetTab = 'tools' | 'shapes' | 'colors' | 'mirror' | 'inventory';
 
 interface LeftLibraryPanelProps {
   toolMode: BeadToolMode;
   activeShape: ShapeKind;
   activeColor: string;
   colorHistory?: string[];
+  mirrorEnabled: boolean;
+  mirrorDirection: MirrorDirection | null;
   items: BeadItem[];
   activeCellCount: number;
   onChangeToolMode: (mode: BeadToolMode) => void;
   onSelectShape: (shape: ShapeKind) => void;
   onSelectColor: (color: string) => void;
+  onToggleMirror: (enabled: boolean) => void;
+  onSelectMirrorDirection: (direction: MirrorDirection) => void;
   onClearGrid: () => void;
   onImportClick: () => void;
   onOpenTemplates: () => void;
@@ -45,19 +55,35 @@ const SHEET_TITLES: Record<BottomSheetTab, string> = {
   tools: 'Outil actif',
   shapes: 'Formes de perles',
   colors: 'Couleur de perle',
+  mirror: 'Miroir',
   inventory: 'Inventaire des perles',
 };
+
+const MIRROR_DIRECTIONS: Array<{
+  id: MirrorDirection;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { id: 'top', label: 'Haut', icon: <ArrowUp className="w-4 h-4" aria-hidden="true" /> },
+  { id: 'bottom', label: 'Bas', icon: <ArrowDown className="w-4 h-4" aria-hidden="true" /> },
+  { id: 'left', label: 'Gauche', icon: <ArrowLeft className="w-4 h-4" aria-hidden="true" /> },
+  { id: 'right', label: 'Droite', icon: <ArrowRight className="w-4 h-4" aria-hidden="true" /> },
+];
 
 export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   toolMode,
   activeShape,
   activeColor,
   colorHistory,
+  mirrorEnabled,
+  mirrorDirection,
   items,
   activeCellCount,
   onChangeToolMode,
   onSelectShape,
   onSelectColor,
+  onToggleMirror,
+  onSelectMirrorDirection,
   onClearGrid,
   onImportClick,
   onOpenTemplates,
@@ -357,6 +383,70 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               </section>
             )}
 
+            {openSheet === 'mirror' && (
+              <section aria-labelledby="mirror-heading" className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 id="mirror-heading" className="font-display text-xs font-semibold text-[#14181F]">
+                      Miroir
+                    </h3>
+                    <p className="text-[11px] text-[#64748B] leading-snug mt-0.5">
+                      Reproduire les perles de l’autre côté de l’axe central.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={mirrorEnabled}
+                    aria-label="Activer le mode miroir"
+                    data-testid="mirror-switch"
+                    onClick={() => onToggleMirror(!mirrorEnabled)}
+                    className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${
+                      mirrorEnabled ? 'bg-[#1D4ED8]' : 'bg-[#CBD5E1]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
+                        mirrorEnabled ? 'left-[18px]' : 'left-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {mirrorEnabled && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      {MIRROR_DIRECTIONS.map((dir) => {
+                        const isActive = mirrorDirection === dir.id;
+                        return (
+                          <button
+                            key={dir.id}
+                            type="button"
+                            onClick={() => onSelectMirrorDirection(dir.id)}
+                            aria-pressed={isActive}
+                            data-testid={`mirror-dir-${dir.id}`}
+                            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-medium transition-colors ${
+                              isActive
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8]/30'
+                                : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#14181F]'
+                            }`}
+                          >
+                            {dir.icon}
+                            <span>{dir.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-[#64748B] leading-snug">
+                      {mirrorDirection
+                        ? 'Une ligne sur le canevas marque l’axe. Les perles posées du côté choisi sont reproduites à l’opposé.'
+                        : 'Choisissez un côté : les perles existantes seront reproduites en miroir et les nouvelles poses suivront la symétrie.'}
+                    </p>
+                  </>
+                )}
+              </section>
+            )}
+
             {openSheet === 'inventory' && (
               <section aria-labelledby="inventory-heading" className="space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -449,7 +539,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
       {/* Android Material-Style Bottom Navigation Bar */}
       <nav
         aria-label="Barre de navigation des outils"
-        className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-5 gap-1"
+        className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-6 gap-1"
       >
         <motion.button
           type="button"
@@ -633,6 +723,34 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             }`}
           >
             Couleurs
+          </span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          onClick={() => toggleSheet('mirror')}
+          aria-expanded={openSheet === 'mirror'}
+          data-testid="nav-tab-mirror"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span
+            className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+              openSheet === 'mirror'
+                ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                : mirrorEnabled
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'text-[#334155] group-hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <FlipHorizontal2 className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <span
+            className={`text-[11px] font-medium leading-tight ${
+              openSheet === 'mirror' ? 'text-[#1D4ED8] font-semibold' : 'text-[#334155]'
+            }`}
+          >
+            Miroir
           </span>
         </motion.button>
 

@@ -5,6 +5,7 @@ import {
   ExportResolutionPreset,
   GridCellCoord,
   ImageColorAdjustments,
+  MirrorDirection,
   PatronMaskKey,
   PatronTemplate,
   ProjectState,
@@ -724,6 +725,140 @@ export function getCanvasColorHistory(
     .sort((a, b) => b.count - a.count || a.index - b.index)
     .slice(0, Math.max(0, limit))
     .map((entry) => entry.hex);
+}
+
+// Mirror Symmetry Engine
+export function isHorizontalMirror(direction: MirrorDirection): boolean {
+  return direction === 'left' || direction === 'right';
+}
+
+/** True when the 1-based cell lies strictly on the source side of the mirror axis. */
+export function isCellOnMirrorSourceSide(
+  col: number,
+  row: number,
+  direction: MirrorDirection,
+  gridCols: number,
+  gridRows: number
+): boolean {
+  if (isHorizontalMirror(direction)) {
+    const center = col - 0.5;
+    const axis = gridCols / 2;
+    return direction === 'left' ? center < axis : center > axis;
+  }
+  const center = row - 0.5;
+  const axis = gridRows / 2;
+  return direction === 'top' ? center < axis : center > axis;
+}
+
+/** Mirrored counterpart of a cell, or null when the cell is on the axis / opposite side. */
+export function getMirroredCell(
+  col: number,
+  row: number,
+  direction: MirrorDirection,
+  gridCols: number,
+  gridRows: number
+): GridCellCoord | null {
+  if (!isCellOnMirrorSourceSide(col, row, direction, gridCols, gridRows)) {
+    return null;
+  }
+  if (isHorizontalMirror(direction)) {
+    const mCol = gridCols - col + 1;
+    if (mCol < 1 || mCol > gridCols) return null;
+    return { col: mCol, row };
+  }
+  const mRow = gridRows - row + 1;
+  if (mRow < 1 || mRow > gridRows) return null;
+  return { col, row: mRow };
+}
+
+/** Mirrored counterpart of a rect, or null when it is not fully on the source side. */
+export function getMirroredRect(
+  rect: GridRect,
+  direction: MirrorDirection,
+  gridCols: number,
+  gridRows: number
+): GridRect | null {
+  const centerCol = rect.col - 0.5 + rect.colSpan / 2;
+  const centerRow = rect.row - 0.5 + rect.rowSpan / 2;
+
+  if (isHorizontalMirror(direction)) {
+    const axis = gridCols / 2;
+    const onSource =
+      direction === 'left' ? centerCol < axis : centerCol > axis;
+    if (!onSource) return null;
+    const newCol = gridCols - rect.col - rect.colSpan + 2;
+    if (newCol < 1 || newCol + rect.colSpan - 1 > gridCols) return null;
+    return {
+      col: newCol,
+      row: rect.row,
+      colSpan: rect.colSpan,
+      rowSpan: rect.rowSpan,
+    };
+  }
+
+  const axis = gridRows / 2;
+  const onSource = direction === 'top' ? centerRow < axis : centerRow > axis;
+  if (!onSource) return null;
+  const newRow = gridRows - rect.row - rect.rowSpan + 2;
+  if (newRow < 1 || newRow + rect.rowSpan - 1 > gridRows) return null;
+  return {
+    col: rect.col,
+    row: newRow,
+    colSpan: rect.colSpan,
+    rowSpan: rect.rowSpan,
+  };
+}
+
+/**
+ * Builds mirrored copies of every item lying on the source side of the axis.
+ * Copies are only added where the patron mask is active and no bead overlaps.
+ */
+export function buildMirroredItems(
+  items: BeadItem[],
+  direction: MirrorDirection,
+  gridCols: number,
+  gridRows: number,
+  maskKey: PatronMaskKey
+): BeadItem[] {
+  const additions: BeadItem[] = [];
+  const occupied = [...items];
+
+  items.forEach((item, index) => {
+    const mirrored = getMirroredRect(
+      {
+        col: item.col,
+        row: item.row,
+        colSpan: item.colSpan,
+        rowSpan: item.rowSpan,
+      },
+      direction,
+      gridCols,
+      gridRows
+    );
+    if (!mirrored) return;
+
+    const check = canPlaceBeadItem(
+      occupied,
+      mirrored,
+      maskKey,
+      gridCols,
+      gridRows
+    );
+    if (!check.ok) return;
+
+    const copy: BeadItem = {
+      ...item,
+      id: `bead-mirror-${Date.now()}-${index}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}`,
+      col: mirrored.col,
+      row: mirrored.row,
+    };
+    additions.push(copy);
+    occupied.push(copy);
+  });
+
+  return additions;
 }
 
 // Undo / Redo History Engine

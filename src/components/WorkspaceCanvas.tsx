@@ -25,6 +25,7 @@ import {
   BeadToolMode,
   GridCellCoord,
   ImageColorAdjustments,
+  MirrorDirection,
   PatronTemplate,
   ProjectState,
   ShapeKind,
@@ -80,6 +81,7 @@ interface WorkspaceCanvasProps {
   onCommitHistory: () => void;
   onDropFiles: (files: FileList) => void;
   onInactiveCellClick: () => void;
+  mirrorDirection?: MirrorDirection | null;
 }
 
 const CELL_SIZE = 100;
@@ -179,6 +181,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   onCommitHistory,
   onDropFiles,
   onInactiveCellClick,
+  mirrorDirection = null,
 }) => {
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
   const [isChordPanning, setIsChordPanning] = useState<boolean>(false);
@@ -916,7 +919,15 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
           suppressContextMenuRef.current = false;
           return;
         }
-        openPaletteAtClientPoint(e.clientX, e.clientY);
+        if (e.ctrlKey || e.metaKey) {
+          openPaletteAtClientPoint(e.clientX, e.clientY);
+          return;
+        }
+        const cell = getCellFromClientPoint(e.clientX, e.clientY);
+        if (cell) {
+          setContextPalette(null);
+          onEraseAtCell(cell.col, cell.row);
+        }
       }}
       onDragOver={(e) => {
         e.preventDefault();
@@ -1500,6 +1511,39 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                         pointerEvents="none"
                       />
                     )}
+
+                  {/* Mirror Axis Guide Line */}
+                  {mirrorDirection && (
+                    <line
+                      data-testid="mirror-axis-line"
+                      x1={
+                        mirrorDirection === 'left' || mirrorDirection === 'right'
+                          ? (project.gridCols * CELL_SIZE) / 2
+                          : 0
+                      }
+                      y1={
+                        mirrorDirection === 'top' || mirrorDirection === 'bottom'
+                          ? (project.gridRows * CELL_SIZE) / 2
+                          : 0
+                      }
+                      x2={
+                        mirrorDirection === 'left' || mirrorDirection === 'right'
+                          ? (project.gridCols * CELL_SIZE) / 2
+                          : virtualWidth
+                      }
+                      y2={
+                        mirrorDirection === 'top' || mirrorDirection === 'bottom'
+                          ? (project.gridRows * CELL_SIZE) / 2
+                          : virtualHeight
+                      }
+                      stroke="#F59E0B"
+                      strokeWidth={4}
+                      strokeDasharray="14 8"
+                      strokeLinecap="round"
+                      opacity={0.85}
+                      pointerEvents="none"
+                    />
+                  )}
 
                   {/* Live Marquee Drag Selection Box */}
                   {marqueeBox && (

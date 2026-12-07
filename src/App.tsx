@@ -22,6 +22,7 @@ import {
   BeadToolMode,
   ExportOptions,
   GridCellCoord,
+  MirrorDirection,
   ProjectState,
   SavedProjectEntry,
   ShapeKind,
@@ -29,6 +30,7 @@ import {
 } from './types/studio';
 import { exportProjectFile } from './utils/canvasExporter';
 import {
+  buildMirroredItems,
   buildProjectCopyPayload,
   buildStarterSacBeads,
   canPlaceBeadItem,
@@ -45,6 +47,8 @@ import {
   getActivePatronCells,
   getItemsInSelectedCells,
   getCanvasColorHistory,
+  getMirroredCell,
+  getMirroredRect,
   getTemplateById,
   HistoryState,
   INITIAL_PROJECT_STATE,
@@ -122,6 +126,8 @@ export default function App() {
   const [importQueue, setImportQueue] = useState<ImportedImageCandidate[]>([]);
 
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
+  const [mirrorEnabled, setMirrorEnabled] = useState(false);
+  const [mirrorDirection, setMirrorDirection] = useState<MirrorDirection | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -463,6 +469,9 @@ export default function App() {
       }
 
       const newBead = createBeadItem(activeShape, activeColor, col, row);
+      const mirrorCell = mirrorDirection
+        ? getMirroredCell(col, row, mirrorDirection, current.gridCols, current.gridRows)
+        : null;
       applyProjectChange(
         (prev) => {
           const tplInner = getTemplateById(prev.templateId);
@@ -474,16 +483,35 @@ export default function App() {
             prev.gridRows
           );
           if (!recheck.ok) return prev;
+          const nextItems = [...prev.items, newBead];
+          if (mirrorCell) {
+            const mirrorBead = createBeadItem(
+              activeShape,
+              activeColor,
+              mirrorCell.col,
+              mirrorCell.row
+            );
+            const mirrorCheck = canPlaceBeadItem(
+              nextItems,
+              mirrorBead,
+              tplInner.maskKey,
+              prev.gridCols,
+              prev.gridRows
+            );
+            if (mirrorCheck.ok) nextItems.push(mirrorBead);
+          }
           return {
             ...prev,
-            items: [...prev.items, newBead],
+            items: nextItems,
           };
         },
         true
       );
-      setSelectedCells([{ col, row }]);
+      setSelectedCells(
+        mirrorCell ? [{ col, row }, mirrorCell] : [{ col, row }]
+      );
     },
-    [activeShape, activeColor, applyProjectChange, showToast]
+    [activeShape, activeColor, applyProjectChange, showToast, mirrorDirection]
   );
 
   // Paint existing bead color on cell (col, row) without adding or overlapping
@@ -492,14 +520,32 @@ export default function App() {
       const current = liveProjectRef.current;
       const res = paintBeadColorAtCell(current.items, col, row, activeColor);
       if (!res.changed) return;
+      let nextItems = res.items;
+      if (mirrorDirection) {
+        const mirrorCell = getMirroredCell(
+          col,
+          row,
+          mirrorDirection,
+          current.gridCols,
+          current.gridRows
+        );
+        if (mirrorCell) {
+          nextItems = paintBeadColorAtCell(
+            nextItems,
+            mirrorCell.col,
+            mirrorCell.row,
+            activeColor
+          ).items;
+        }
+      }
       const nextProject: ProjectState = {
         ...current,
-        items: res.items,
+        items: nextItems,
       };
       liveProjectRef.current = nextProject;
       applyProjectChange(() => nextProject, false);
     },
-    [activeColor, applyProjectChange]
+    [activeColor, applyProjectChange, mirrorDirection]
   );
 
   // Erase item occupying cell (col, row)
@@ -509,26 +555,61 @@ export default function App() {
       const hit = findItemAtCell(current.items, col, row);
       if (!hit) return;
 
+      const removedRects = [
+        { col: hit.col, row: hit.row, colSpan: hit.colSpan, rowSpan: hit.rowSpan },
+      ];
+      const removeIds = new Set([hit.id]);
+      if (mirrorDirection) {
+        const mirrorRect = getMirroredRect(
+          {
+            col: hit.col,
+            row: hit.row,
+            colSpan: hit.colSpan,
+            rowSpan: hit.rowSpan,
+          },
+          mirrorDirection,
+          current.gridCols,
+          current.gridRows
+        );
+        if (mirrorRect) {
+          const mirrorHit = findItemAtCell(
+            current.items,
+            mirrorRect.col,
+            mirrorRect.row
+          );
+          if (mirrorHit && !removeIds.has(mirrorHit.id)) {
+            removeIds.add(mirrorHit.id);
+            removedRects.push({
+              col: mirrorHit.col,
+              row: mirrorHit.row,
+              colSpan: mirrorHit.colSpan,
+              rowSpan: mirrorHit.rowSpan,
+            });
+          }
+        }
+      }
+
       applyProjectChange(
         (prev) => ({
           ...prev,
-          items: prev.items.filter((i) => i.id !== hit.id),
+          items: prev.items.filter((i) => !removeIds.has(i.id)),
         }),
         true
       );
       setSelectedCells((prev) =>
         prev.filter(
           (c) =>
-            !(
-              c.col >= hit.col &&
-              c.col < hit.col + hit.colSpan &&
-              c.row >= hit.row &&
-              c.row < hit.row + hit.rowSpan
+            !removedRects.some(
+              (r) =>
+                c.col >= r.col &&
+                c.col < r.col + r.colSpan &&
+                c.row >= r.row &&
+                c.row < r.row + r.rowSpan
             )
         )
       );
     },
-    [applyProjectChange]
+    [applyProjectChange, mirrorDirection]
   );
 
   const handleToggleSelectCell = useCallback((cell: GridCellCoord) => {
@@ -1090,6 +1171,44 @@ export default function App() {
     [applyProjectChange]
   );
 
+  const handleToggleMirror = useCallback((enabled: boolean) => {
+    setMirrorEnabled(enabled);
+    if (!enabled) setMirrorDirection(null);
+  }, []);
+
+  const handleSelectMirrorDirection = useCallback(
+    (direction: MirrorDirection) => {
+      const isDeselect = mirrorDirection === direction;
+      setMirrorDirection(isDeselect ? null : direction);
+      if (isDeselect) return;
+
+      const current = liveProjectRef.current;
+      const tpl = getTemplateById(current.templateId);
+      const additions = buildMirroredItems(
+        current.items,
+        direction,
+        current.gridCols,
+        current.gridRows,
+        tpl.maskKey
+      );
+      if (additions.length === 0) {
+        showToast('Aucune perle à reproduire de ce côté.');
+        return;
+      }
+      applyProjectChange(
+        (prev) => ({
+          ...prev,
+          items: [...prev.items, ...additions],
+        }),
+        true
+      );
+      showToast(
+        `${additions.length} perle${additions.length > 1 ? 's' : ''} reproduite${additions.length > 1 ? 's' : ''} en miroir.`
+      );
+    },
+    [mirrorDirection, applyProjectChange, showToast]
+  );
+
   const handleExport = useCallback(
     async (options: ExportOptions) => {
       await exportProjectFile(project, activeTemplate, options);
@@ -1215,6 +1334,7 @@ export default function App() {
                 onInactiveCellClick={() =>
                   showToast('Case hors de la forme du patron de l’objet.')
                 }
+                mirrorDirection={mirrorDirection}
               />
 
               <LeftLibraryPanel
@@ -1222,6 +1342,8 @@ export default function App() {
                 activeShape={activeShape}
                 activeColor={activeColor}
                 colorHistory={beadColorHistory}
+                mirrorEnabled={mirrorEnabled}
+                mirrorDirection={mirrorDirection}
                 items={project.items}
                 activeCellCount={activeCellCount}
                 onChangeToolMode={setToolMode}
@@ -1233,6 +1355,8 @@ export default function App() {
                   setActiveColor(color);
                   if (toolMode === 'erase') setToolMode('draw');
                 }}
+                onToggleMirror={handleToggleMirror}
+                onSelectMirrorDirection={handleSelectMirrorDirection}
                 onClearGrid={handleClearGrid}
                 onImportClick={() => fileInputRef.current?.click()}
                 onOpenTemplates={() => setIsTemplatesOpen(true)}

@@ -335,7 +335,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             )}
 
             {/* Grid-based Dimensions and Placement (Strict no-overlap) */}
-            <section className="space-y-3.5">
+            <section className="space-y-3.5 border rounded-md p-2  border-[#E5E7EB]">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-xs font-semibold text-[#14181F]">
                   Dimensions et placement
@@ -627,7 +627,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         ) : isMultiMode ? (
           <>
             {/* Multi-Cell Selection Header */}
-            <div className="flex items-center justify-between gap-2 pb-1">
+            <div className="flex items-center bg-[] justify-between gap-2 pb-1">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#1D4ED8]">
                   Sélection multiple
