@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Eraser,
+  Hand,
   Maximize2,
   MousePointer2,
   PaintBucket,
   Paintbrush,
   Redo2,
   RotateCcw,
-  Sparkles,
   Trash2,
   Undo2,
   X,
@@ -61,8 +61,6 @@ interface WorkspaceCanvasProps {
   onPaintAtCell: (col: number, row: number) => void;
   onEraseAtCell: (col: number, row: number) => void;
   onMoveSelectedByDelta: (dCol: number, dRow: number, silentIfBlocked?: boolean) => boolean;
-  onFillSelectedCells: () => void;
-  onDeleteSelectedItems: () => void;
   onUpdateItem: (id: string, patch: Partial<BeadItem>, recordHistory?: boolean) => void;
   onCommitHistory: () => void;
   onDropFiles: (files: FileList) => void;
@@ -104,6 +102,11 @@ type CanvasGesture =
       currentRow: number;
       additive: boolean;
       dragged: boolean;
+    }
+  | {
+      mode: 'pan';
+      lastClientX: number;
+      lastClientY: number;
     };
 
 export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
@@ -128,14 +131,15 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   onPaintAtCell,
   onEraseAtCell,
   onMoveSelectedByDelta,
-  onFillSelectedCells,
-  onDeleteSelectedItems,
   onUpdateItem,
   onCommitHistory,
   onDropFiles,
   onInactiveCellClick,
 }) => {
   const [zoom, setZoom] = useState<number>(100);
+  const [isPanMode, setIsPanMode] = useState<boolean>(false);
+  const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
+  const [isChordPanning, setIsChordPanning] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<{
     minCol: number;
@@ -149,9 +153,48 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     cell: GridCellCoord | null;
   } | null>(null);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<CanvasGesture | null>(null);
+  const suppressContextMenuRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    setIsPanMode(false);
+  }, [toolMode]);
+
+  useEffect(() => {
+    const isTypingTarget = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(
+        el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.tagName === 'SELECT' ||
+            el.isContentEditable)
+      );
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        setIsSpacePressed(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setIsSpacePressed(false);
+      }
+    };
+    const onBlur = () => setIsSpacePressed(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   useEffect(() => {
     if (!contextPalette) return;
@@ -201,14 +244,6 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     selectedCells.length <= selectedItems[0].colSpan * selectedItems[0].rowSpan
       ? selectedItems[0]
       : null;
-
-  const emptySelectedCount = useMemo(
-    () =>
-      selectedCells.filter(
-        (cell) => !findItemAtCell(project.items, cell.col, cell.row)
-      ).length,
-    [selectedCells, project.items]
-  );
 
   const virtualWidth = Math.max(1, project.gridCols) * CELL_SIZE;
   const virtualHeight = Math.max(1, project.gridRows) * CELL_SIZE;
@@ -282,7 +317,57 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     return { col, row };
   };
 
+  const startPanGesture = (clientX: number, clientY: number) => {
+    setMarqueeBox(null);
+    gestureRef.current = {
+      mode: 'pan',
+      lastClientX: clientX,
+      lastClientY: clientY,
+    };
+    setIsChordPanning(true);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<Element>) => {
+    if ((e.buttons & 3) === 3) {
+      e.preventDefault();
+      suppressContextMenuRef.current = true;
+      if (gestureRef.current?.mode !== 'pan') {
+        startPanGesture(e.clientX, e.clientY);
+      }
+    } else if (e.button === 2) {
+      suppressContextMenuRef.current = false;
+    }
+  };
+
+  const handleMouseUp = (e: React.MouseEvent<Element>) => {
+    if (
+      gestureRef.current?.mode === 'pan' &&
+      !isPanMode &&
+      !isSpacePressed &&
+      (e.buttons & 3) !== 3 &&
+      (e.buttons & 4) === 0
+    ) {
+      gestureRef.current = null;
+      setIsChordPanning(false);
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    const isBothButtons = (e.buttons & 3) === 3;
+    if (e.button === 2 && !isBothButtons) {
+      suppressContextMenuRef.current = false;
+    }
+
+    if (isPanMode || isSpacePressed || e.button === 1 || isBothButtons) {
+      e.preventDefault();
+      if (isBothButtons || e.button === 2) {
+        suppressContextMenuRef.current = true;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      startPanGesture(e.clientX, e.clientY);
+      return;
+    }
+
     if (e.button !== 0) return;
     const cell = getCellFromClientPoint(e.clientX, e.clientY);
     if (!cell) return;
@@ -359,8 +444,38 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if ((e.buttons & 3) === 3 && gestureRef.current?.mode !== 'pan') {
+      suppressContextMenuRef.current = true;
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      startPanGesture(e.clientX, e.clientY);
+    }
+
     const gesture = gestureRef.current;
     if (!gesture) return;
+
+    if (gesture.mode === 'pan') {
+      const chordOrMiddlePan = (e.buttons & 3) === 3 || (e.buttons & 4) !== 0;
+      const singlePan =
+        (isPanMode || isSpacePressed) &&
+        (e.pointerType !== 'mouse' || (e.buttons & 1) !== 0);
+      if (!chordOrMiddlePan && !singlePan) {
+        gestureRef.current = null;
+        setIsChordPanning(false);
+        return;
+      }
+      const dx = e.clientX - gesture.lastClientX;
+      const dy = e.clientY - gesture.lastClientY;
+      gesture.lastClientX = e.clientX;
+      gesture.lastClientY = e.clientY;
+      if (viewportRef.current) {
+        viewportRef.current.scrollLeft -= dx;
+        viewportRef.current.scrollTop -= dy;
+      }
+      return;
+    }
+
     const cell = getCellFromClientPoint(e.clientX, e.clientY);
     if (!cell) return;
 
@@ -416,6 +531,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     gestureRef.current = null;
+    setIsChordPanning(false);
+
+    if (gesture.mode === 'pan') {
+      return;
+    }
 
     if (gesture.mode === 'paint') {
       onCommitHistory();
@@ -469,6 +589,63 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     }
   };
 
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (svgRef.current && svgRef.current.contains(e.target as Node)) return;
+    const isBothButtons = (e.buttons & 3) === 3;
+    if (e.button === 2 && !isBothButtons) {
+      suppressContextMenuRef.current = false;
+    }
+    if (isPanMode || isSpacePressed || e.button === 1 || isBothButtons) {
+      e.preventDefault();
+      if (isBothButtons || e.button === 2) {
+        suppressContextMenuRef.current = true;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      startPanGesture(e.clientX, e.clientY);
+    }
+  };
+
+  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (svgRef.current && svgRef.current.contains(e.target as Node)) return;
+    if ((e.buttons & 3) === 3 && gestureRef.current?.mode !== 'pan') {
+      suppressContextMenuRef.current = true;
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      startPanGesture(e.clientX, e.clientY);
+    }
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.mode !== 'pan') return;
+    const chordOrMiddlePan = (e.buttons & 3) === 3 || (e.buttons & 4) !== 0;
+    const singlePan =
+      (isPanMode || isSpacePressed) &&
+      (e.pointerType !== 'mouse' || (e.buttons & 1) !== 0);
+    if (!chordOrMiddlePan && !singlePan) {
+      gestureRef.current = null;
+      setIsChordPanning(false);
+      return;
+    }
+    const dx = e.clientX - gesture.lastClientX;
+    const dy = e.clientY - gesture.lastClientY;
+    gesture.lastClientX = e.clientX;
+    gesture.lastClientY = e.clientY;
+    if (viewportRef.current) {
+      viewportRef.current.scrollLeft -= dx;
+      viewportRef.current.scrollTop -= dy;
+    }
+  };
+
+  const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (svgRef.current && svgRef.current.contains(e.target as Node)) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (gestureRef.current?.mode === 'pan') {
+      gestureRef.current = null;
+      setIsChordPanning(false);
+    }
+  };
+
   const handleQuickAdjustment = (
     key: keyof ImageColorAdjustments,
     value: number
@@ -500,12 +677,16 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   const zoomFactor = zoom / 100;
   const aspect = project.gridCols / Math.max(1, project.gridRows);
   const artboardWidthCss = `min(560px, 74vw, calc(500px * ${aspect.toFixed(3)}))`;
-  const cursorClass =
-    toolMode === 'draw' || toolMode === 'paint'
-      ? 'cursor-crosshair'
-      : toolMode === 'erase'
-      ? 'cursor-cell'
-      : 'cursor-pointer';
+  const zoomedArtboardWidthCss = `calc(${artboardWidthCss} * ${zoomFactor})`;
+  const cursorClass = isChordPanning
+    ? 'cursor-grabbing'
+    : isPanMode || isSpacePressed
+    ? 'cursor-grab active:cursor-grabbing'
+    : toolMode === 'draw' || toolMode === 'paint'
+    ? 'cursor-crosshair'
+    : toolMode === 'erase'
+    ? 'cursor-cell'
+    : 'cursor-pointer';
 
   const openPaletteAtClientPoint = (clientX: number, clientY: number) => {
     const cell = getCellFromClientPoint(clientX, clientY);
@@ -541,6 +722,10 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       aria-label="Zone de travail centrale"
       onContextMenu={(e) => {
         e.preventDefault();
+        if (suppressContextMenuRef.current || (e.buttons & 1) !== 0) {
+          suppressContextMenuRef.current = false;
+          return;
+        }
         openPaletteAtClientPoint(e.clientX, e.clientY);
       }}
       onDragOver={(e) => {
@@ -626,14 +811,20 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       )}
 
       {/* Centered Canvas Viewport */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8 pb-24 sm:pb-24">
-        <div
-          className="relative transition-transform duration-150 ease-out"
-          style={{
-            transform: `scale(${zoomFactor})`,
-            transformOrigin: 'center center',
-          }}
-        >
+      <div
+        ref={viewportRef}
+        onPointerDown={handleViewportPointerDown}
+        onPointerMove={handleViewportPointerMove}
+        onPointerUp={handleViewportPointerUp}
+        onPointerCancel={handleViewportPointerUp}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
+        className={`flex-1 overflow-auto flex ${
+          isChordPanning ? 'cursor-grabbing' : isPanMode || isSpacePressed ? 'cursor-grab' : ''
+        }`}
+      >
+        <div className="m-auto shrink-0 p-5 sm:p-8 pb-24 sm:pb-24">
+          <div className="relative">
           {/* Template & Grid Dimension Header Readout */}
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-0.5 text-[11px] text-[#475569]">
             <span className="font-medium text-[#14181F]">{template.name}</span>
@@ -703,9 +894,9 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
               {/* Main Perlage Artboard */}
               <div
                 data-testid="pattern-workspace"
-                className="bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.09)] overflow-hidden"
+                className="bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.09)] overflow-hidden transition-[width] duration-150 ease-out"
                 style={{
-                  width: artboardWidthCss,
+                  width: zoomedArtboardWidthCss,
                   aspectRatio: `${project.gridCols} / ${project.gridRows}`,
                 }}
               >
@@ -717,6 +908,9 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  onMouseDown={handleMouseDown}
+                  onMouseUp={handleMouseUp}
                 >
                   <defs>
                     <pattern
@@ -936,50 +1130,9 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
               </div>
             </div>
           </div>
+          </div>
         </div>
       </div>
-
-      {/* Bottom Left Multi-Cell Selection Action Bar */}
-      {selectedCells.length > 0 && (
-        <div
-          data-testid="selection-bar"
-          onContextMenu={(e) => e.stopPropagation()}
-          className="absolute bottom-16 left-3 sm:bottom-4 sm:left-4 flex flex-wrap items-center gap-1.5 bg-white rounded-xl px-2.5 py-1.5 shadow-md ring-2 ring-[#1D4ED8]/20 z-10 max-w-[calc(100%-24px)] sm:max-w-[calc(100%-190px)]"
-        >
-          <span className="font-mono-num text-xs font-semibold text-[#1D4ED8] whitespace-nowrap pr-1">
-            {selectedCells.length} case{selectedCells.length > 1 ? 's' : ''}
-          </span>
-          {emptySelectedCount > 0 && (
-            <button
-              type="button"
-              onClick={onFillSelectedCells}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-medium text-[#1D4ED8] transition-colors whitespace-nowrap"
-            >
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              <span>Remplir ({emptySelectedCount})</span>
-            </button>
-          )}
-          {selectedItems.length > 0 && (
-            <button
-              type="button"
-              onClick={onDeleteSelectedItems}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[11px] font-medium text-[#DC2626] transition-colors whitespace-nowrap"
-            >
-              <Trash2 className="w-3 h-3" aria-hidden="true" />
-              <span>Supprimer ({selectedItems.length})</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClearSelection}
-            aria-label="Tout désélectionner"
-            title="Tout désélectionner (Échap)"
-            className="p-1 rounded-md text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#14181F]"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Bottom Right Floating Zoom Controls */}
       <div
@@ -1013,6 +1166,21 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
           title="Ajuster à 100%"
         >
           <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <div className="w-px h-4 bg-[#E2E8F0] mx-0.5" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => setIsPanMode((v) => !v)}
+          aria-pressed={isPanMode}
+          aria-label="Déplacer la vue (Main)"
+          title="Déplacer la vue (Clic droit + clic gauche, ou Espace + glisser)"
+          className={`p-1.5 rounded transition-colors ${
+            isPanMode
+              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+              : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]'
+          }`}
+        >
+          <Hand className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -1114,7 +1282,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 </span>
                 <kbd
                   aria-hidden="true"
-                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                  className={`hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
                     toolMode === 'draw'
                       ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                       : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -1144,7 +1312,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 </span>
                 <kbd
                   aria-hidden="true"
-                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                  className={`hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
                     toolMode === 'paint'
                       ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                       : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -1174,7 +1342,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 </span>
                 <kbd
                   aria-hidden="true"
-                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                  className={`hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
                     toolMode === 'select'
                       ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                       : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -1204,7 +1372,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 </span>
                 <kbd
                   aria-hidden="true"
-                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                  className={`hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
                     toolMode === 'erase'
                       ? 'bg-[#FEF2F2] text-[#DC2626]'
                       : 'bg-[#E2E8F0]/75 text-[#64748B]'

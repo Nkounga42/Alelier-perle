@@ -122,6 +122,34 @@ export function findNearestColorInPalette(
 export const findNearestCuratedBeadColor = findNearestColorInPalette;
 
 /**
+ * Deduplicates a frequency map of hex colors into perceptually distinct
+ * representative colors (most frequent color wins within `minPerceptualDist`).
+ */
+export function extractDistinctDisplayColors(
+  colorCounts: Map<string, number>,
+  minPerceptualDist = 28
+): string[] {
+  const sorted = Array.from(colorCounts.entries()).sort((a, b) => b[1] - a[1]);
+  const thresholdSq = minPerceptualDist * minPerceptualDist;
+  const distinct: Array<{ hex: string; rgb: [number, number, number] }> = [];
+
+  for (const [hex] of sorted) {
+    const [r, g, b] = parseHexToRgb(hex);
+    const isDuplicate = distinct.some(({ rgb: [pr, pg, pb] }) => {
+      const dr = r - pr;
+      const dg = g - pg;
+      const db = b - pb;
+      return dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11 < thresholdSq;
+    });
+    if (!isDuplicate) {
+      distinct.push({ hex, rgb: [r, g, b] });
+    }
+  }
+
+  return distinct.map((d) => d.hex);
+}
+
+/**
  * Deterministic median-cut / bucket quantization extracting up to `maxColors`
  * representative RGB colors directly from the sampled image pixels.
  */
@@ -384,7 +412,7 @@ export function computePixelizedGridFromRgba(
   const previewCells: PixelizedCellPreview[] = [];
   const itemsToAdd: BeadItem[] = [];
   const idsToRemoveSet = new Set<string>();
-  const colorSet = new Set<string>();
+  const colorCounts = new Map<string, number>();
   let skippedOccupied = 0;
   let skippedOutsideMask = 0;
 
@@ -440,7 +468,7 @@ export function computePixelizedGridFromRgba(
         idsToRemoveSet.add(existing.id);
       }
 
-      colorSet.add(hex);
+      colorCounts.set(hex, (colorCounts.get(hex) ?? 0) + 1);
       itemsToAdd.push(createBeadItem(beadShape, hex, gridCol, gridRow));
       previewCells.push({
         col: gridCol,
@@ -458,7 +486,7 @@ export function computePixelizedGridFromRgba(
     previewCells,
     itemsToAdd,
     idsToRemove: Array.from(idsToRemoveSet),
-    uniqueColors: Array.from(colorSet),
+    uniqueColors: extractDistinctDisplayColors(colorCounts),
     skippedOccupied,
     skippedOutsideMask,
   };

@@ -119,9 +119,9 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[340px] max-h-[calc(100vh-156px)] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden"
         >
           {/* Android Sheet Drag Pill */}
-          <div className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 shrink-0" aria-hidden="true" />
+          <div className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 mb-2 md:mb-0 shrink-0" aria-hidden="true" />
 
-          <div className="flex items-center justify-between px-4 pt-2 pb-1.5 shrink-0">
+          <div className="hidden md:flex items-center justify-between px-4 pt-2 pb-1.5 shrink-0">
             <h2 className="font-display text-xs font-semibold text-[#14181F]">
               {openSheet === 'inventory'
                 ? `${SHEET_TITLES.inventory} (${items.length})`
@@ -147,25 +147,21 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   <span className="text-[11px] text-[#64748B]">Sans superposition</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F7] rounded-lg">
+                <div className="grid grid-cols-4 gap-1.5 p-1.5 bg-[#F1F3F7] rounded-xl">
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('draw')}
                     aria-pressed={toolMode === 'draw'}
                     title={`Poser (${TOOL_SHORTCUTS.draw})`}
-                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'draw'
                         ? 'bg-white text-[#1D4ED8] shadow-xs'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 min-w-0">
-                      <Paintbrush className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Poser</span>
-                    </span>
                     <kbd
                       aria-hidden="true"
-                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                      className={`hidden md:inline-block absolute top-1 right-1 px-1 py-0.5 rounded text-[9px] font-mono-num leading-none ${
                         toolMode === 'draw'
                           ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                           : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -173,25 +169,23 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     >
                       {TOOL_SHORTCUTS.draw}
                     </kbd>
+                    <Paintbrush className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate max-w-full">Poser</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('paint')}
                     aria-pressed={toolMode === 'paint'}
                     title={`Peindre (${TOOL_SHORTCUTS.paint})`}
-                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'paint'
                         ? 'bg-white text-[#1D4ED8] shadow-xs'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 min-w-0">
-                      <PaintBucket className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Peindre</span>
-                    </span>
                     <kbd
                       aria-hidden="true"
-                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                      className={`hidden md:inline-block absolute top-1 right-1 px-1 py-0.5 rounded text-[9px] font-mono-num leading-none ${
                         toolMode === 'paint'
                           ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                           : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -199,25 +193,23 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     >
                       {TOOL_SHORTCUTS.paint}
                     </kbd>
+                    <PaintBucket className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate max-w-full">Peindre</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('select')}
                     aria-pressed={toolMode === 'select'}
                     title={`Sélection (${TOOL_SHORTCUTS.select})`}
-                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'select'
                         ? 'bg-white text-[#1D4ED8] shadow-xs'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 min-w-0">
-                      <MousePointer2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Sélection</span>
-                    </span>
                     <kbd
                       aria-hidden="true"
-                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                      className={`hidden md:inline-block absolute top-1 right-1 px-1 py-0.5 rounded text-[9px] font-mono-num leading-none ${
                         toolMode === 'select'
                           ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                           : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -225,25 +217,23 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     >
                       {TOOL_SHORTCUTS.select}
                     </kbd>
+                    <MousePointer2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate max-w-full">Sélection</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('erase')}
                     aria-pressed={toolMode === 'erase'}
                     title={`Gomme (${TOOL_SHORTCUTS.erase})`}
-                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'erase'
                         ? 'bg-white text-[#DC2626] shadow-xs'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 min-w-0">
-                      <Eraser className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Gomme</span>
-                    </span>
                     <kbd
                       aria-hidden="true"
-                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                      className={`hidden md:inline-block absolute top-1 right-1 px-1 py-0.5 rounded text-[9px] font-mono-num leading-none ${
                         toolMode === 'erase'
                           ? 'bg-[#FEF2F2] text-[#DC2626]'
                           : 'bg-[#E2E8F0]/75 text-[#64748B]'
@@ -251,6 +241,8 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     >
                       {TOOL_SHORTCUTS.erase}
                     </kbd>
+                    <Eraser className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate max-w-full">Gomme</span>
                   </button>
                 </div>
 
@@ -277,7 +269,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   <span className="text-[11px] text-[#64748B]">1 par case</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-rows-2 grid-flow-col auto-cols-[92px] gap-2 overflow-x-auto p-0.5 pb-1.5">
                   {SHAPE_CATALOG.map((shapeDef) => {
                     const isActive = activeShape === shapeDef.id;
                     return (
@@ -440,7 +432,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             {renderActiveToolIcon()}
             <span
               aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 px-1 rounded-full bg-white text-[9px] font-mono-num font-semibold text-[#475569] shadow-xs leading-tight"
+              className="hidden md:inline-block absolute -top-0.5 -right-0.5 px-1 rounded-full bg-white text-[9px] font-mono-num font-semibold text-[#475569] shadow-xs leading-tight"
             >
               {TOOL_SHORTCUTS[toolMode]}
             </span>
@@ -548,12 +540,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             }`}
           >
             <ListChecks className="w-4 h-4" aria-hidden="true" />
-            <span
-              aria-hidden="true"
-              className="absolute -top-0.5 -right-1 px-1 rounded-full bg-[#1D4ED8] text-white text-[9px] font-mono-num font-semibold leading-tight"
-            >
-              {items.length}
-            </span>
           </span>
           <span
             className={`text-[11px] font-medium leading-tight ${

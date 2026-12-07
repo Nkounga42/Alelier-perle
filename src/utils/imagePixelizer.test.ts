@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clampCropRect,
   computePixelizedGridFromRgba,
+  extractDistinctDisplayColors,
   extractDominantPalette,
   findNearestColorInPalette,
   fitCropToAspectRatio,
@@ -190,4 +191,20 @@ test('computePixelizedGridFromRgba scales cleanly to custom finer grid sizes lik
   assert.ok(res.itemsToAdd.length > 500 && res.itemsToAdd.length < 1024);
   assert.ok(res.skippedOutsideMask > 200);
 });
+
+test('extractDistinctDisplayColors collapses near-identical anti-aliased shades into dominant distinct colors', () => {
+  const counts = new Map<string, number>([
+    ['#FFFFFF', 120],
+    ['#FEFEFE', 14],
+    ['#F9FAFB', 9],
+    ['#1E3A8A', 85],
+    ['#1E3B8B', 11],
+    ['#203C8D', 6],
+    ['#DC2626', 40],
+  ]);
+
+  const distinct = extractDistinctDisplayColors(counts);
+  assert.deepEqual(distinct, ['#FFFFFF', '#1E3A8A', '#DC2626']);
+});
+
 

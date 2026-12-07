@@ -1,8 +1,7 @@
 import React, { useEffect } from 'react';
-import { Trash2, X } from 'lucide-react';
-import { PatronTemplate, SavedCustomPattern } from '../types/studio';
+import { X } from 'lucide-react';
+import { PatronTemplate } from '../types/studio';
 import {
-  getTemplateById,
   isPatronCellActive,
   PATRON_TEMPLATES,
 } from '../utils/patternEngine';
@@ -10,20 +9,14 @@ import {
 interface TemplateLibraryModalProps {
   isOpen: boolean;
   activeTemplateId: string;
-  savedPatterns: SavedCustomPattern[];
   onSelectTemplate: (templateId: string) => void;
-  onLoadSavedPattern: (saved: SavedCustomPattern) => void;
-  onDeleteSavedPattern: (id: string) => void;
   onClose: () => void;
 }
 
 export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
   isOpen,
   activeTemplateId,
-  savedPatterns,
   onSelectTemplate,
-  onLoadSavedPattern,
-  onDeleteSavedPattern,
   onClose,
 }) => {
   useEffect(() => {
@@ -83,53 +76,6 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
               />
             ))}
           </div>
-
-          {savedPatterns.length > 0 && (
-            <section aria-labelledby="saved-patterns-heading" className="space-y-3">
-              <h3
-                id="saved-patterns-heading"
-                className="font-display text-sm font-semibold text-[#14181F]"
-              >
-                Mes patrons enregistrés
-              </h3>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {savedPatterns.map((saved) => {
-                  const tpl = getTemplateById(saved.state.templateId);
-                  return (
-                    <article
-                      key={saved.id}
-                      onClick={() => {
-                        onLoadSavedPattern(saved);
-                        onClose();
-                      }}
-                      className="rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] p-3.5 flex items-center justify-between gap-2 transition-all cursor-pointer group"
-                    >
-                      <div className="min-w-0">
-                        <h4 className="font-display text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate">
-                          {saved.name}
-                        </h4>
-                        <p className="text-xs text-[#64748B] truncate mt-0.5">
-                          {tpl.name}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteSavedPattern(saved.id);
-                        }}
-                        aria-label={`Supprimer ${saved.name}`}
-                        className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </div>
       </div>
     </div>
@@ -162,7 +108,7 @@ const TemplateCard: React.FC<{
       className={`text-left rounded-xl p-3.5 flex flex-col gap-3 transition-all cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
         isActive
           ? 'bg-[#EFF6FF] shadow-sm ring-2 ring-[#1D4ED8]/35'
-          : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/80 hover:shadow-md'
+          : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/80 hover:ring-2 hover:ring-[#1D4ED8]/25'
       }`}
     >
       <div className="w-full h-28 bg-white rounded-lg p-3 flex items-center justify-center shadow-xs">

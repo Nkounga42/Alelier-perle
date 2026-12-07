@@ -159,36 +159,38 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {selectedItem ? (
           <>
-            {/* Selected Item Header */}
-            <div className="flex items-center justify-between gap-2 pb-1">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-[#64748B]">
-                  {selectedItem.kind === 'image' ? 'Image sélectionnée' : 'Perle sélectionnée'}
-                </p>
-                <h2 className="font-display text-sm font-semibold text-[#14181F] truncate">
-                  {selectedItem.name}
-                </h2>
+            {/* Selected Image Header (Perle sélectionnée header removed) */}
+            {selectedItem.kind === 'image' && (
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-[#64748B]">
+                    Image sélectionnée
+                  </p>
+                  <h2 className="font-display text-sm font-semibold text-[#14181F] truncate">
+                    {selectedItem.name}
+                  </h2>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onClearSelection}
+                    aria-label="Désélectionner"
+                    title="Désélectionner"
+                    className="p-2 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#14181F] transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteItem(selectedItem.id)}
+                    aria-label={`Supprimer ${selectedItem.name}`}
+                    className="p-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  aria-label="Désélectionner"
-                  title="Désélectionner"
-                  className="p-2 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#14181F] transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteItem(selectedItem.id)}
-                  aria-label={`Supprimer ${selectedItem.name}`}
-                  className="p-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            )}
 
             {/* Grid-based Dimensions and Placement (Strict no-overlap) */}
             <section className="space-y-3.5">
@@ -199,31 +201,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className="text-[11px] text-[#64748B]">Sans superposition</span>
               </div>
 
-              <SliderField
-                id="inspector-col"
-                label="Placement (colonne)"
-                value={selectedItem.col}
-                min={1}
-                max={Math.max(1, gridCols - selectedItem.colSpan + 1)}
-                unit=" col"
-                onChange={(val) =>
-                  onAttemptPlacementUpdate(selectedItem.id, { col: val }, false)
-                }
-                onCommit={onCommitHistory}
-              />
+              <div className="hidden lg:block space-y-3.5">
+                <SliderField
+                  id="inspector-col"
+                  label="Placement (colonne)"
+                  value={selectedItem.col}
+                  min={1}
+                  max={Math.max(1, gridCols - selectedItem.colSpan + 1)}
+                  unit=" col"
+                  onChange={(val) =>
+                    onAttemptPlacementUpdate(selectedItem.id, { col: val }, false)
+                  }
+                  onCommit={onCommitHistory}
+                />
 
-              <SliderField
-                id="inspector-row"
-                label="Placement (ligne)"
-                value={selectedItem.row}
-                min={1}
-                max={Math.max(1, gridRows - selectedItem.rowSpan + 1)}
-                unit=" lig"
-                onChange={(val) =>
-                  onAttemptPlacementUpdate(selectedItem.id, { row: val }, false)
-                }
-                onCommit={onCommitHistory}
-              />
+                <SliderField
+                  id="inspector-row"
+                  label="Placement (ligne)"
+                  value={selectedItem.row}
+                  min={1}
+                  max={Math.max(1, gridRows - selectedItem.rowSpan + 1)}
+                  unit=" lig"
+                  onChange={(val) =>
+                    onAttemptPlacementUpdate(selectedItem.id, { row: val }, false)
+                  }
+                  onCommit={onCommitHistory}
+                />
+              </div>
 
               {selectedItem.kind === 'image' && (
                 <>
@@ -268,30 +272,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onCommit={onCommitHistory}
               />
 
-              <SliderField
+              <RotationStepField
                 id="inspector-rotation"
-                label="Rotation"
                 value={selectedItem.rotation}
-                min={-180}
-                max={180}
-                unit="°"
                 onChange={(val) =>
-                  onUpdateItem(selectedItem.id, { rotation: val }, false)
+                  onUpdateItem(selectedItem.id, { rotation: val }, true)
                 }
-                onCommit={onCommitHistory}
-              />
-
-              <SliderField
-                id="inspector-opacity"
-                label="Opacité"
-                value={selectedItem.opacity}
-                min={10}
-                max={100}
-                unit="%"
-                onChange={(val) =>
-                  onUpdateItem(selectedItem.id, { opacity: val }, false)
-                }
-                onCommit={onCommitHistory}
               />
             </section>
 
@@ -574,7 +560,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </section>
                 )}
 
-                {/* Batch Scale, Rotation & Opacity */}
+                {/* Batch Scale & Rotation */}
                 <section className="space-y-3.5 pt-2">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Réglages groupés
@@ -591,29 +577,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     }
                     onCommit={onCommitHistory}
                   />
-                  <SliderField
+                  <RotationStepField
                     id="multi-rotation"
-                    label="Rotation"
                     value={selectedItems[0].rotation}
-                    min={-180}
-                    max={180}
-                    unit="°"
                     onChange={(val) =>
-                      onUpdateSelectedItems({ rotation: val }, false)
+                      onUpdateSelectedItems({ rotation: val }, true)
                     }
-                    onCommit={onCommitHistory}
-                  />
-                  <SliderField
-                    id="multi-opacity"
-                    label="Opacité"
-                    value={selectedItems[0].opacity}
-                    min={10}
-                    max={100}
-                    unit="%"
-                    onChange={(val) =>
-                      onUpdateSelectedItems({ opacity: val }, false)
-                    }
-                    onCommit={onCommitHistory}
                   />
                 </section>
               </>
@@ -741,6 +710,56 @@ const SliderField: React.FC<SliderFieldProps> = ({
         onTouchEnd={onCommit}
         className="w-full studio-slider"
       />
+    </div>
+  );
+};
+
+const ROTATION_STEPS = [0, 90, 180, 270, 360] as const;
+
+interface RotationStepFieldProps {
+  id: string;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+const RotationStepField: React.FC<RotationStepFieldProps> = ({
+  id,
+  value,
+  onChange,
+}) => {
+  const normalized =
+    value === 360 ? 360 : ((Math.round(value) % 360) + 360) % 360;
+
+  return (
+    <div className="space-y-1.5" role="group" aria-labelledby={`${id}-label`}>
+      <div className="flex items-center justify-between">
+        <span id={`${id}-label`} className="text-xs font-medium text-[#334155]">
+          Rotation
+        </span>
+        <span className="font-mono-num text-[11px] font-medium text-[#14181F]">
+          {normalized}°
+        </span>
+      </div>
+      <div className="grid grid-cols-5 gap-1.5">
+        {ROTATION_STEPS.map((deg) => {
+          const active = normalized === deg;
+          return (
+            <button
+              key={deg}
+              type="button"
+              onClick={() => onChange(deg)}
+              aria-pressed={active}
+              className={`py-1.5 rounded-md font-mono-num text-[11px] font-medium transition-colors ${
+                active
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
+                  : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#EFF6FF]/60 hover:text-[#14181F]'
+              }`}
+            >
+              {deg}°
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

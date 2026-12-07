@@ -191,63 +191,59 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F5F6F8] text-[#14181F]">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white text-[#14181F]">
       {/* Studio Home Header */}
-      <header className="shrink-0 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.06)] z-10 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="shrink-0 bg-white z-10 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#14181F] whitespace-nowrap">
             Atelier Trame
           </span>
-          <span className="hidden sm:inline text-xs text-[#64748B] pl-2 truncate">
+          <span className="hidden lg:inline text-xs text-[#64748B] pl-2 truncate">
             Studio de création de patrons et motifs de perlage
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           <button
             type="button"
             onClick={onImportNewProjectClick}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
+            aria-label="Importer une image"
+            title="Importer une image"
+            className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#1D4ED8] md:text-[#14181F] bg-transparent hover:bg-[#F5F6F8] md:bg-[#F5F6F8] md:hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
           >
             <ImagePlus className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-            <span className="hidden sm:inline">Importer une image</span>
-            <span className="sm:hidden">Importer</span>
+            <span className="hidden md:inline">Importer une image</span>
           </button>
 
           <button
             type="button"
             onClick={onNewProjectClick}
-            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors whitespace-nowrap"
+            aria-label="Nouveau projet"
+            title="Nouveau projet"
+            className="inline-flex items-center justify-center gap-1.5 p-2 md:px-4 md:py-2 rounded-lg text-xs font-semibold text-[#1D4ED8] bg-transparent hover:bg-[#EFF6FF] md:text-white md:bg-[#1D4ED8] md:hover:bg-[#1E40AF] transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Nouveau projet</span>
+            <span className="hidden md:inline">Nouveau projet</span>
           </button>
         </div>
       </header>
 
       {/* Main Projects Gallery */}
-      <main className="flex-1 overflow-y-auto drafting-mat">
+      <main className="flex-1 overflow-y-auto bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#14181F]">
-                Projets précédents
-              </h1>
-              <p className="text-xs sm:text-sm text-[#475569] mt-1">
-                Cliquez sur un projet pour l’ouvrir ou utilisez le menu pour gérer vos patrons.
-              </p>
-            </div>
-            <span className="font-mono-num text-xs text-[#64748B]">
-              {hasSearch
-                ? `${filteredProjects.length} / ${projects.length} projet${projects.length > 1 ? 's' : ''}`
-                : `${projects.length} projet${projects.length > 1 ? 's' : ''}`}
-            </span>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-[#14181F]">
+              Projets précédents
+            </h1>
+            <p className="text-xs sm:text-sm text-[#475569] mt-1">
+              Cliquez sur un projet pour l’ouvrir ou utilisez le menu pour gérer vos patrons.
+            </p>
           </div>
 
           {projects.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex flex-row items-center justify-between gap-2 sm:gap-3">
               {/* Search Bar */}
-              <div className="relative flex-1 sm:max-w-md">
+              <div className="relative flex-1 min-w-0 md:max-w-md">
                 <Search
                   className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
@@ -259,7 +255,7 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
                   placeholder="Rechercher un projet ou un patron..."
                   aria-label="Rechercher un projet"
                   data-testid="projects-search-input"
-                  className="w-full bg-white rounded-lg pl-9 pr-9 py-2 text-xs sm:text-sm text-[#14181F] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 transition-shadow shadow-xs"
+                  className="w-full bg-[#F5F6F8] rounded-lg pl-9 pr-9 py-2 text-xs sm:text-sm text-[#14181F] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 transition-shadow"
                 />
                 {hasSearch && (
                   <button
@@ -274,16 +270,18 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
                 )}
               </div>
 
-              {/* Grid / List View Switcher */}
+              {/* Grid / List View Switcher (Desktop only) */}
               <div
                 role="group"
                 aria-label="Mode d'affichage des projets"
-                className="inline-flex items-center self-start sm:self-auto p-1 bg-white rounded-lg shadow-xs shrink-0"
+                className="hidden md:inline-flex items-center p-1 bg-[#F5F6F8] rounded-lg shrink-0"
               >
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
                   aria-pressed={viewMode === 'grid'}
+                  aria-label="Affichage en grille"
+                  title="Grille"
                   data-testid="view-mode-grid"
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                     viewMode === 'grid'
@@ -298,6 +296,8 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
                   type="button"
                   onClick={() => setViewMode('list')}
                   aria-pressed={viewMode === 'list'}
+                  aria-label="Affichage en liste"
+                  title="Liste"
                   data-testid="view-mode-list"
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                     viewMode === 'list'
@@ -362,7 +362,7 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
           ) : viewMode === 'grid' ? (
             <div
               data-testid="projects-grid"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+              className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5"
             >
               {filteredProjects.map((entry) => (
                 <ProjectCard
@@ -695,17 +695,17 @@ const ProjectCard: React.FC<ProjectItemCardProps> = ({
       data-testid={`project-card-${entry.id}`}
       onClick={onOpen}
       onContextMenu={onContextMenu}
-      className="bg-white rounded-xl overflow-hidden shadow-xs hover:shadow-md hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex flex-col cursor-pointer group"
+      className="bg-white rounded-xl overflow-hidden shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex flex-col cursor-pointer group"
     >
       {/* SVG Preview Thumbnail */}
-      <div className="w-full h-48 bg-[#F8FAFC] p-4 flex items-center justify-center">
+      <div className="w-full h-28 sm:h-48 bg-[#F8FAFC] p-2.5 sm:p-4 flex items-center justify-center">
         <div className="w-full h-full flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.03]">
           <ProjectThumbnailSvg state={entry.state} />
         </div>
       </div>
 
       {/* Metadata & Context Menu Trigger */}
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-1.5 sm:gap-3">
         <div className="min-w-0">
           <button
             type="button"
@@ -716,17 +716,17 @@ const ProjectCard: React.FC<ProjectItemCardProps> = ({
             aria-label={`Ouvrir le projet ${entry.name}`}
             className="text-left block w-full focus-visible:outline-2 focus-visible:outline-[#1D4ED8] rounded-xs"
           >
-            <h2 className="font-display text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate">
+            <h2 className="font-display text-xs sm:text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate">
               {entry.name}
             </h2>
           </button>
-          <p className="text-xs text-[#64748B] mt-0.5 truncate">
+          <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5 truncate">
             {tpl.name}
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="text-[11px] text-[#64748B] truncate">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 pt-0.5 sm:pt-1">
+          <span className="text-[10px] sm:text-[11px] text-[#64748B] truncate">
             {dateLabel}
           </span>
 
@@ -737,13 +737,13 @@ const ProjectCard: React.FC<ProjectItemCardProps> = ({
             aria-expanded={isMenuOpen}
             aria-label={`Actions pour ${entry.name}`}
             data-testid={`project-menu-btn-${entry.id}`}
-            className={`p-1.5 rounded-md transition-colors shrink-0 ${
+            className={`p-1 sm:p-1.5 rounded-md transition-colors shrink-0 ${
               isMenuOpen
                 ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                 : 'text-[#64748B] hover:text-[#14181F] hover:bg-[#F1F5F9]'
             }`}
           >
-            <MoreVertical className="w-4 h-4" aria-hidden="true" />
+            <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -766,7 +766,7 @@ const ProjectListItem: React.FC<ProjectItemCardProps> = ({
       data-testid={`project-row-${entry.id}`}
       onClick={onOpen}
       onContextMenu={onContextMenu}
-      className="bg-white rounded-xl p-3 sm:p-3.5 shadow-xs hover:shadow-md hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex items-center justify-between gap-3 sm:gap-4 cursor-pointer group"
+      className="bg-white rounded-xl p-3 sm:p-3.5 shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex items-center justify-between gap-3 sm:gap-4 cursor-pointer group"
     >
       <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
         <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-lg bg-[#F8FAFC] p-1.5 flex items-center justify-center">

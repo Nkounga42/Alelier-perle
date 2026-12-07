@@ -1,13 +1,11 @@
 import React from 'react';
 import {
   ArrowLeft,
-  BookmarkPlus,
   Download,
   GitCommitHorizontal,
   Grid3X3,
-  ImagePlus,
-  LayoutTemplate,
   Redo2,
+  Save,
   SlidersHorizontal,
   Undo2,
 } from 'lucide-react';
@@ -17,15 +15,15 @@ interface TopToolbarProps {
   canRedo: boolean;
   showGrid: boolean;
   showThreads: boolean;
+  hasUnsavedChanges: boolean;
+  isProjectEmpty: boolean;
   activeTemplateName: string;
   onBackToProjects?: () => void;
-  onImportClick: () => void;
-  onOpenTemplates: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleGrid: () => void;
   onToggleThreads: () => void;
-  onOpenSaveModal: () => void;
+  onSaveProject: () => void;
   onOpenExportModal: () => void;
   onToggleMobileRight?: () => void;
 }
@@ -35,20 +33,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   canRedo,
   showGrid,
   showThreads,
+  hasUnsavedChanges,
+  isProjectEmpty,
   activeTemplateName,
   onBackToProjects,
-  onImportClick,
-  onOpenTemplates,
   onUndo,
   onRedo,
   onToggleGrid,
   onToggleThreads,
-  onOpenSaveModal,
+  onSaveProject,
   onOpenExportModal,
   onToggleMobileRight,
 }) => {
   return (
-    <div className="shrink-0 z-20 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
+    <div className="shrink-0 z-20 bg-white">
       <header className="h-14 px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-3 sm:gap-4">
         {/* Zone 1: Back to Projects + Single-line Wordmark */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
@@ -80,25 +78,6 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           aria-label="Barre d'outils de création"
           className="hidden md:flex items-center gap-1.5"
         >
-          <button
-            type="button"
-            onClick={onImportClick}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
-          >
-            <ImagePlus className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-            <span>Importer</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenTemplates}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
-          >
-            <LayoutTemplate className="w-4 h-4 text-[#475569]" aria-hidden="true" />
-            <span>Patrons</span>
-          </button>
-
-          <div className="w-2 shrink-0" aria-hidden="true" />
 
           <button
             type="button"
@@ -158,11 +137,22 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
           <button
             type="button"
-            onClick={onOpenSaveModal}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#334155] hover:bg-[#F5F6F8] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+            onClick={onSaveProject}
+            disabled={!hasUnsavedChanges || isProjectEmpty}
+            title={
+              isProjectEmpty
+                ? 'Un projet vide ne peut pas être sauvegardé'
+                : 'Sauvegarder le projet (Ctrl+S)'
+            }
+            data-testid="toolbar-save-project"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+              hasUnsavedChanges && !isProjectEmpty
+                ? 'bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE]'
+                : 'text-[#334155] hover:bg-[#F5F6F8]'
+            }`}
           >
-            <BookmarkPlus className="w-4 h-4" aria-hidden="true" />
-            <span>Enregistrer</span>
+            <Save className="w-4 h-4" aria-hidden="true" />
+            <span>Sauvegarder</span>
           </button>
         </nav>
 
@@ -190,25 +180,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </header>
 
       {/* Mobile Compact Action Row (< 768px) */}
-      <div className="flex md:hidden items-center justify-between gap-1 px-3 py-1.5 bg-[#F5F6F8]">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onImportClick}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white shadow-xs whitespace-nowrap"
-          >
-            <ImagePlus className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-            <span>Importer</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenTemplates}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white shadow-xs whitespace-nowrap"
-          >
-            <LayoutTemplate className="w-3.5 h-3.5 text-[#475569]" aria-hidden="true" />
-            <span>Patrons</span>
-          </button>
-        </div>
+      <div className="flex md:hidden items-center justify-end gap-1 px-3 py-1.5 bg-[#F5F6F8]">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -230,11 +202,21 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </button>
           <button
             type="button"
-            onClick={onOpenSaveModal}
-            aria-label="Enregistrer ce patron"
-            className="p-1.5 rounded-md text-[#334155]"
+            onClick={onSaveProject}
+            disabled={!hasUnsavedChanges || isProjectEmpty}
+            aria-label="Sauvegarder le projet"
+            title={
+              isProjectEmpty
+                ? 'Un projet vide ne peut pas être sauvegardé'
+                : 'Sauvegarder le projet'
+            }
+            className={`p-1.5 rounded-md disabled:opacity-35 transition-colors ${
+              hasUnsavedChanges && !isProjectEmpty
+                ? 'text-[#1D4ED8] bg-[#EFF6FF]'
+                : 'text-[#334155]'
+            }`}
           >
-            <BookmarkPlus className="w-4 h-4" />
+            <Save className="w-4 h-4" />
           </button>
         </div>
       </div>

@@ -1141,6 +1141,15 @@ export function buildSeedProjects(): SavedProjectEntry[] {
   ];
 }
 
+function hasNonEmptyGrid(entry: SavedProjectEntry | null | undefined): entry is SavedProjectEntry {
+  return Boolean(
+    entry &&
+      entry.state &&
+      Array.isArray(entry.state.items) &&
+      entry.state.items.length > 0
+  );
+}
+
 export function loadProjectsFromStorage(
   storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
 ): SavedProjectEntry[] {
@@ -1153,7 +1162,12 @@ export function loadProjectsFromStorage(
       return seeded;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const nonEmpty = parsed.filter(hasNonEmptyGrid);
+    if (nonEmpty.length !== parsed.length) {
+      storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(nonEmpty));
+    }
+    return nonEmpty;
   } catch {
     return buildSeedProjects();
   }
@@ -1165,7 +1179,8 @@ export function saveProjectsToStorage(
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+    const nonEmpty = projects.filter(hasNonEmptyGrid);
+    storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(nonEmpty));
   } catch {
     // Ignore storage quota errors cleanly
   }
@@ -1176,6 +1191,9 @@ export function upsertProjectInList(
   entry: SavedProjectEntry
 ): SavedProjectEntry[] {
   const rest = projects.filter((p) => p.id !== entry.id);
+  if (!hasNonEmptyGrid(entry)) {
+    return rest;
+  }
   return [entry, ...rest];
 }
 

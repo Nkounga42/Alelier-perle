@@ -12,9 +12,9 @@ import {
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
 import { ProjectsHomeView } from './components/ProjectsHomeView';
-import { SavePatternModal } from './components/SavePatternModal';
 import { TemplateLibraryModal } from './components/TemplateLibraryModal';
 import { TopToolbar } from './components/TopToolbar';
+import { UnsavedChangesModal } from './components/UnsavedChangesModal';
 import { WorkspaceCanvas } from './components/WorkspaceCanvas';
 import {
   BeadItem,
@@ -22,7 +22,6 @@ import {
   ExportOptions,
   GridCellCoord,
   ProjectState,
-  SavedCustomPattern,
   SavedProjectEntry,
   ShapeKind,
 } from './types/studio';
@@ -35,7 +34,6 @@ import {
   createHistory,
   CURATED_BEAD_PALETTE,
   decodeSharedProjectToken,
-  deleteCustomPatternFromStorage,
   deleteProjectFromList,
   duplicateProjectInList,
   fillSelectedCellsWithBeads,
@@ -47,14 +45,12 @@ import {
   HistoryState,
   INITIAL_PROJECT_STATE,
   loadProjectsFromStorage,
-  loadSavedPatterns,
   moveSelectedItemsByDelta,
   paintBeadColorAtCell,
   pushHistoryState,
   redoHistoryState,
   renameProjectInList,
   resolveToolShortcutFromKey,
-  saveCustomPatternToStorage,
   saveProjectsToStorage,
   toggleCellInSelection,
   undoHistoryState,
@@ -92,13 +88,18 @@ export default function App() {
   const [activeShape, setActiveShape] = useState<ShapeKind>('circle');
   const [activeColor, setActiveColor] = useState<string>(CURATED_BEAD_PALETTE[0]);
   const [selectedCells, setSelectedCells] = useState<GridCellCoord[]>([]);
-  const [savedPatterns, setSavedPatterns] = useState<SavedCustomPattern[]>(() =>
-    loadSavedPatterns()
+
+  const [draftProjectMeta, setDraftProjectMeta] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<ProjectState | null>(
+    () => projects[0]?.state ?? INITIAL_PROJECT_STATE
   );
 
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isSaveOpen, setIsSaveOpen] = useState(false);
+  const [isUnsavedModalOpen, setIsUnsavedModalOpen] = useState(false);
   const [importQueue, setImportQueue] = useState<ImportedImageCandidate[]>([]);
 
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
@@ -108,6 +109,16 @@ export default function App() {
 
   const activeTemplate = getTemplateById(project.templateId);
   const activeProjectEntry = projects.find((p) => p.id === activeProjectId) ?? null;
+  const activeProjectName =
+    activeProjectEntry?.name ?? draftProjectMeta?.name ?? activeTemplate.name;
+  const isProjectEmpty = project.items.length === 0;
+  const hasUnsavedChanges = useMemo(() => {
+    if (savedSnapshot === null) {
+      return project.items.length > 0;
+    }
+    return JSON.stringify(project) !== JSON.stringify(savedSnapshot);
+  }, [project, savedSnapshot]);
+
   const validSelectedCells = useMemo(
     () =>
       filterValidSelectedCells(
@@ -125,23 +136,17 @@ export default function App() {
   const liveSelectedCellsRef = useRef<GridCellCoord[]>(validSelectedCells);
   liveSelectedCellsRef.current = validSelectedCells;
 
-  // Auto-persist edits made in editor back to the active project card
   useEffect(() => {
-    if (screen !== 'editor') return;
-    setProjects((prev) => {
-      const existing = prev.find((p) => p.id === activeProjectId);
-      if (!existing) return prev;
-      if (existing.state === project) return prev;
-      const updatedEntry: SavedProjectEntry = {
-        ...existing,
-        updatedAt: new Date().toISOString(),
-        state: project,
-      };
-      const nextList = upsertProjectInList(prev, updatedEntry);
-      saveProjectsToStorage(nextList);
-      return nextList;
-    });
-  }, [project, activeProjectId, screen]);
+    if (typeof window === 'undefined') return;
+    if (screen !== 'editor' || !hasUnsavedChanges || isProjectEmpty) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [screen, hasUnsavedChanges, isProjectEmpty]);
 
   const activeCellCount = useMemo(
     () =>
@@ -173,16 +178,24 @@ export default function App() {
         updatedAt: new Date().toISOString(),
         state: decoded.state,
       };
-      setProjects((prev) => {
-        const nextList = upsertProjectInList(prev, importedEntry);
-        saveProjectsToStorage(nextList);
-        return nextList;
-      });
+      if (decoded.state.items.length > 0) {
+        setProjects((prev) => {
+          const nextList = upsertProjectInList(prev, importedEntry);
+          saveProjectsToStorage(nextList);
+          return nextList;
+        });
+        setDraftProjectMeta(null);
+        setSavedSnapshot(importedEntry.state);
+      } else {
+        setDraftProjectMeta({ id: importedEntry.id, name: importedEntry.name });
+        setSavedSnapshot(null);
+      }
       committedSnapshotRef.current = importedEntry.state;
       liveProjectRef.current = importedEntry.state;
       setActiveProjectId(importedEntry.id);
       setHistory(createHistory(importedEntry.state));
       setSelectedCells([]);
+      setIsUnsavedModalOpen(false);
       setScreen('editor');
       showToast(`Projet partagé « ${decoded.name} » ouvert.`);
       window.history.replaceState(
@@ -252,11 +265,57 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard Shortcuts for Tools / Undo / Redo / Selection actions
+  const handleSaveCurrentProject = useCallback((): boolean => {
+    const current = liveProjectRef.current;
+    if (current.items.length === 0) {
+      showToast('Un projet vide ne peut pas être sauvegardé.');
+      return false;
+    }
+    const projectName =
+      activeProjectEntry?.name ?? draftProjectMeta?.name ?? activeTemplate.name;
+    const updatedEntry: SavedProjectEntry = {
+      id: activeProjectId,
+      name: projectName,
+      updatedAt: new Date().toISOString(),
+      state: current,
+    };
+    setProjects((prev) => {
+      const nextList = upsertProjectInList(prev, updatedEntry);
+      saveProjectsToStorage(nextList);
+      return nextList;
+    });
+    setDraftProjectMeta(null);
+    setSavedSnapshot(current);
+    showToast(`Projet « ${projectName} » sauvegardé.`);
+    return true;
+  }, [
+    activeProjectEntry,
+    draftProjectMeta,
+    activeTemplate.name,
+    activeProjectId,
+    showToast,
+  ]);
+
+  const handleBackToProjectsRequest = useCallback(() => {
+    if (hasUnsavedChanges) {
+      setIsUnsavedModalOpen(true);
+      return;
+    }
+    setSelectedCells([]);
+    setDraftProjectMeta(null);
+    setScreen('home');
+  }, [hasUnsavedChanges]);
+
+  // Keyboard Shortcuts for Tools / Undo / Redo / Save / Selection actions
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'editor') return;
-      if (isTemplatesOpen || isExportOpen || isSaveOpen || importQueue.length > 0) {
+      if (
+        isTemplatesOpen ||
+        isExportOpen ||
+        isUnsavedModalOpen ||
+        importQueue.length > 0
+      ) {
         return;
       }
 
@@ -271,6 +330,11 @@ export default function App() {
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSaveCurrentProject();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -330,8 +394,9 @@ export default function App() {
     screen,
     isTemplatesOpen,
     isExportOpen,
-    isSaveOpen,
+    isUnsavedModalOpen,
     importQueue.length,
+    handleSaveCurrentProject,
     handleUndo,
     handleRedo,
     toolMode,
@@ -753,6 +818,9 @@ export default function App() {
     const nextState = entry.state;
     committedSnapshotRef.current = nextState;
     liveProjectRef.current = nextState;
+    setDraftProjectMeta(null);
+    setSavedSnapshot(nextState);
+    setIsUnsavedModalOpen(false);
     setActiveProjectId(entry.id);
     setHistory(createHistory(nextState));
     setSelectedCells([]);
@@ -771,24 +839,17 @@ export default function App() {
         showGrid: true,
         items: templateId === 'sac-main-perle' ? buildStarterSacBeads() : [],
       };
-      const newEntry: SavedProjectEntry = {
-        id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: tpl.name,
-        updatedAt: new Date().toISOString(),
-        state: nextState,
-      };
-      setProjects((prev) => {
-        const nextList = upsertProjectInList(prev, newEntry);
-        saveProjectsToStorage(nextList);
-        return nextList;
-      });
+      const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       committedSnapshotRef.current = nextState;
       liveProjectRef.current = nextState;
-      setActiveProjectId(newEntry.id);
+      setDraftProjectMeta({ id: newId, name: tpl.name });
+      setSavedSnapshot(null);
+      setIsUnsavedModalOpen(false);
+      setActiveProjectId(newId);
       setHistory(createHistory(nextState));
       setSelectedCells([]);
       setScreen('editor');
-      showToast(`Nouveau projet « ${tpl.name} » créé.`);
+      showToast(`Nouveau projet « ${tpl.name} » prêt.`);
     },
     [showToast]
   );
@@ -880,20 +941,13 @@ export default function App() {
       showGrid: true,
       items: [],
     };
-    const newEntry: SavedProjectEntry = {
-      id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: 'Motif importé',
-      updatedAt: new Date().toISOString(),
-      state: nextState,
-    };
-    setProjects((prev) => {
-      const nextList = upsertProjectInList(prev, newEntry);
-      saveProjectsToStorage(nextList);
-      return nextList;
-    });
+    const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     committedSnapshotRef.current = nextState;
     liveProjectRef.current = nextState;
-    setActiveProjectId(newEntry.id);
+    setDraftProjectMeta({ id: newId, name: 'Motif importé' });
+    setSavedSnapshot(null);
+    setIsUnsavedModalOpen(false);
+    setActiveProjectId(newId);
     setHistory(createHistory(nextState));
     setSelectedCells([]);
     setScreen('editor');
@@ -950,67 +1004,6 @@ export default function App() {
     [applyProjectChange]
   );
 
-  const handleSaveCustomPattern = useCallback(
-    (name: string) => {
-      const updated = saveCustomPatternToStorage(name, project);
-      setSavedPatterns(updated);
-      setProjects((prev) => {
-        const existing = prev.find((p) => p.id === activeProjectId);
-        if (!existing) return prev;
-        const renamed: SavedProjectEntry = {
-          ...existing,
-          name: name.trim() || existing.name,
-          updatedAt: new Date().toISOString(),
-          state: project,
-        };
-        const nextList = upsertProjectInList(prev, renamed);
-        saveProjectsToStorage(nextList);
-        return nextList;
-      });
-      showToast(`Patron « ${name} » enregistré dans votre bibliothèque.`);
-    },
-    [project, activeProjectId, showToast]
-  );
-
-  const handleLoadSavedPattern = useCallback(
-    (saved: SavedCustomPattern) => {
-      const restored = structuredClone(saved.state);
-      if (screen === 'home') {
-        const newEntry: SavedProjectEntry = {
-          id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: saved.name,
-          updatedAt: new Date().toISOString(),
-          state: restored,
-        };
-        setProjects((prev) => {
-          const nextList = upsertProjectInList(prev, newEntry);
-          saveProjectsToStorage(nextList);
-          return nextList;
-        });
-        committedSnapshotRef.current = restored;
-        liveProjectRef.current = restored;
-        setActiveProjectId(newEntry.id);
-        setHistory(createHistory(restored));
-        setSelectedCells([]);
-        setScreen('editor');
-      } else {
-        applyProjectChange(() => restored, true);
-        setSelectedCells([]);
-      }
-      showToast(`Patron « ${saved.name} » chargé.`);
-    },
-    [screen, applyProjectChange, showToast]
-  );
-
-  const handleDeleteSavedPattern = useCallback(
-    (id: string) => {
-      const updated = deleteCustomPatternFromStorage(id);
-      setSavedPatterns(updated);
-      showToast('Patron supprimé de votre bibliothèque.');
-    },
-    [showToast]
-  );
-
   const handleExport = useCallback(
     async (options: ExportOptions) => {
       await exportProjectFile(project, activeTemplate, options);
@@ -1058,13 +1051,10 @@ export default function App() {
             canRedo={history.future.length > 0}
             showGrid={project.showGrid}
             showThreads={project.showThreads}
-            activeTemplateName={activeProjectEntry?.name ?? activeTemplate.name}
-            onBackToProjects={() => {
-              setSelectedCells([]);
-              setScreen('home');
-            }}
-            onImportClick={() => fileInputRef.current?.click()}
-            onOpenTemplates={() => setIsTemplatesOpen(true)}
+            hasUnsavedChanges={hasUnsavedChanges}
+            isProjectEmpty={isProjectEmpty}
+            activeTemplateName={activeProjectName}
+            onBackToProjects={handleBackToProjectsRequest}
             onUndo={handleUndo}
             onRedo={handleRedo}
             onToggleGrid={() =>
@@ -1079,7 +1069,7 @@ export default function App() {
                 false
               )
             }
-            onOpenSaveModal={() => setIsSaveOpen(true)}
+            onSaveProject={handleSaveCurrentProject}
             onOpenExportModal={() => setIsExportOpen(true)}
             onToggleMobileRight={() => setMobileRightOpen((v) => !v)}
           />
@@ -1116,8 +1106,6 @@ export default function App() {
                 onPaintAtCell={handlePaintAtCell}
                 onEraseAtCell={handleEraseAtCell}
                 onMoveSelectedByDelta={handleMoveSelectedByDelta}
-                onFillSelectedCells={handleFillSelectedCells}
-                onDeleteSelectedItems={handleDeleteSelectedItems}
                 onUpdateItem={handleUpdateItem}
                 onCommitHistory={handleCommitHistory}
                 onDropFiles={(files) => handleImportFiles(files)}
@@ -1239,17 +1227,8 @@ export default function App() {
       <TemplateLibraryModal
         isOpen={isTemplatesOpen}
         activeTemplateId={screen === 'editor' ? project.templateId : ''}
-        savedPatterns={savedPatterns}
         onSelectTemplate={handleSelectTemplate}
-        onLoadSavedPattern={handleLoadSavedPattern}
-        onDeleteSavedPattern={handleDeleteSavedPattern}
         onClose={() => setIsTemplatesOpen(false)}
-      />
-
-      <SavePatternModal
-        isOpen={isSaveOpen}
-        onSave={handleSaveCustomPattern}
-        onClose={() => setIsSaveOpen(false)}
       />
 
       <ExportModal
@@ -1270,6 +1249,26 @@ export default function App() {
         existingItems={project.items}
         onApplyBeads={handleApplyPixelizedImport}
         onCancel={() => setImportQueue((prev) => prev.slice(1))}
+      />
+
+      <UnsavedChangesModal
+        isOpen={isUnsavedModalOpen}
+        projectName={activeProjectName}
+        isProjectEmpty={isProjectEmpty}
+        onSaveAndLeave={() => {
+          if (handleSaveCurrentProject()) {
+            setIsUnsavedModalOpen(false);
+            setSelectedCells([]);
+            setScreen('home');
+          }
+        }}
+        onDiscardAndLeave={() => {
+          setIsUnsavedModalOpen(false);
+          setSelectedCells([]);
+          setDraftProjectMeta(null);
+          setScreen('home');
+        }}
+        onCancel={() => setIsUnsavedModalOpen(false)}
       />
 
       {/* Feedback Toast */}
