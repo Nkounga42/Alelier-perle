@@ -10,7 +10,7 @@ export type ShapeKind =
 
 export type RepeatMode = 'grid' | 'brick' | 'mirror';
 
-export type BeadToolMode = 'draw' | 'select' | 'erase';
+export type BeadToolMode = 'draw' | 'paint' | 'select' | 'erase';
 
 export interface ImageColorAdjustments {
   brightness: number; // 20 to 200 (100 = default)
@@ -82,6 +82,13 @@ export interface SavedCustomPattern {
   id: string;
   name: string;
   savedAt: string;
+  state: ProjectState;
+}
+
+export interface SavedProjectEntry {
+  id: string;
+  name: string;
+  updatedAt: string;
   state: ProjectState;
 }
 

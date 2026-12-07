@@ -3,14 +3,22 @@ import assert from 'node:assert/strict';
 import {
   areAdjustmentsDefault,
   buildColorFilterString,
+  buildProjectCopyPayload,
+  buildSeedProjects,
   canPlaceBeadItem,
+  clampFloatingPalettePosition,
   createBeadItem,
   createHistory,
+  decodeSharedProjectToken,
   DEFAULT_IMAGE_ADJUSTMENTS,
   deleteCustomPatternFromStorage,
+  deleteProjectFromList,
   doGridRectsOverlap,
+  duplicateProjectInList,
+  encodeSharedProjectToken,
   fillEmptyCellsWithMotif,
   fillSelectedCellsWithBeads,
+  filterProjectsByQuery,
   findFreeSlotForBlock,
   getCellsInSelectionRect,
   getExportDimensions,
@@ -19,17 +27,24 @@ import {
   getShapeSvgPath,
   INITIAL_PROJECT_STATE,
   isPatronCellActive,
+  loadProjectsFromStorage,
   loadSavedPatterns,
   mergeCellSelections,
   moveSelectedItemsByDelta,
+  paintBeadColorAtCell,
+  PATRON_TEMPLATES,
   pushHistoryState,
   redoHistoryState,
+  renameProjectInList,
+  resolveToolShortcutFromKey,
   saveCustomPatternToStorage,
   SHAPE_CATALOG,
   summarizeBeadInventory,
   toggleCellInSelection,
+  TOOL_SHORTCUTS,
   undoHistoryState,
   updateSelectedBeadItems,
+  upsertProjectInList,
 } from './patternEngine';
 
 test('isPatronCellActive carves distinct object shapes such as sac and coeur', () => {
@@ -318,3 +333,143 @@ test('fillSelectedCellsWithBeads and updateSelectedBeadItems respect strict no-o
   );
   assert.ok(updated.every((i) => i.color === '#0F766E'));
 });
+
+test('paintBeadColorAtCell recolors existing shape beads without adding to empty cells', () => {
+  const b1 = createBeadItem('heart', '#1E3A8A', 3, 4);
+  const resHit = paintBeadColorAtCell([b1], 3, 4, '#B91C1C');
+  assert.equal(resHit.changed, true);
+  assert.equal(resHit.items[0].color, '#B91C1C');
+  assert.equal(resHit.items[0].shape, 'heart');
+
+  const resEmpty = paintBeadColorAtCell([b1], 4, 4, '#B91C1C');
+  assert.equal(resEmpty.changed, false);
+  assert.equal(resEmpty.items.length, 1);
+});
+
+test('projects storage seeds initial projects and supports upsert, duplicate, and delete', () => {
+  const mem = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+    removeItem: (k: string) => {
+      mem.delete(k);
+    },
+    clear: () => mem.clear(),
+    key: () => null,
+    length: 0,
+  } as unknown as Storage;
+
+  const seeded = loadProjectsFromStorage(mockStorage);
+  assert.equal(seeded.length, 3);
+  assert.ok(seeded.every((p) => p.state.items.length > 0));
+
+  const duped = duplicateProjectInList(seeded, seeded[0].id);
+  assert.equal(duped.length, 4);
+  assert.ok(duped[0].name.includes('(copie)'));
+
+  const updated = upsertProjectInList(duped, {
+    ...seeded[1],
+    name: 'Cœur modifié',
+  });
+  assert.equal(updated.length, 4);
+  assert.equal(updated[0].name, 'Cœur modifié');
+
+  const afterDel = deleteProjectFromList(updated, updated[0].id);
+  assert.equal(afterDel.length, 3);
+});
+
+test('filterProjectsByQuery filters projects by accent-insensitive name, template, and dimensions', () => {
+  const seeded = buildSeedProjects();
+
+  assert.equal(filterProjectsByQuery(seeded, '').length, 3);
+  assert.equal(filterProjectsByQuery(seeded, '   ').length, 3);
+
+  // Accent-insensitive match on "Cœur"
+  const coeurMatches = filterProjectsByQuery(seeded, 'coeur');
+  assert.equal(coeurMatches.length, 1);
+  assert.equal(coeurMatches[0].id, 'proj-seed-coeur');
+
+  // Match on template / name keyword
+  const bracMatches = filterProjectsByQuery(seeded, 'MANCHETTE');
+  assert.equal(bracMatches.length, 1);
+  assert.equal(bracMatches[0].id, 'proj-seed-bracelet');
+
+  // Match on grid dimensions
+  const dimMatches = filterProjectsByQuery(seeded, '12x12');
+  assert.equal(dimMatches.length, 1);
+  assert.equal(dimMatches[0].id, 'proj-seed-sac');
+
+  // Non-matching query returns empty list
+  assert.equal(filterProjectsByQuery(seeded, 'introuvable').length, 0);
+});
+
+test('renameProjectInList, copy payload, and share token round-trip cleanly', () => {
+  const seeded = buildSeedProjects();
+  const renamed = renameProjectInList(seeded, seeded[0].id, '  Sac royal  ');
+  assert.equal(renamed[0].name, 'Sac royal');
+
+  // Blank rename leaves list untouched
+  const unchanged = renameProjectInList(renamed, renamed[0].id, '   ');
+  assert.equal(unchanged[0].name, 'Sac royal');
+
+  const payload = JSON.parse(buildProjectCopyPayload(renamed[0]));
+  assert.equal(payload.name, 'Sac royal');
+  assert.equal(payload.state.templateId, renamed[0].state.templateId);
+
+  const token = encodeSharedProjectToken(renamed[0]);
+  const decoded = decodeSharedProjectToken(token);
+  assert.ok(decoded !== null);
+  assert.equal(decoded.name, 'Sac royal');
+  assert.equal(decoded.state.items.length, renamed[0].state.items.length);
+  assert.equal(decodeSharedProjectToken('invalid-token!!!'), null);
+});
+
+test('PATRON_TEMPLATES lists Grille libre first', () => {
+  assert.equal(PATRON_TEMPLATES[0].category, 'libre');
+  assert.equal(PATRON_TEMPLATES[0].id, 'planche-libre');
+});
+
+test('clampFloatingPalettePosition keeps right-click palette inside viewport bounds', () => {
+  assert.deepEqual(
+    clampFloatingPalettePosition(320, 240, 256, 360, 1440, 900, 12),
+    { x: 320, y: 240 }
+  );
+
+  // Near bottom-right corner clamps cleanly
+  assert.deepEqual(
+    clampFloatingPalettePosition(1420, 880, 256, 360, 1440, 900, 12),
+    { x: 1440 - 256 - 12, y: 900 - 360 - 12 }
+  );
+
+  // Negative / near top-left clamps to padding
+  assert.deepEqual(
+    clampFloatingPalettePosition(-20, 2, 256, 360, 1440, 900, 12),
+    { x: 12, y: 12 }
+  );
+});
+
+test('resolveToolShortcutFromKey maps letter and digit shortcuts safely without modifiers', () => {
+  assert.equal(TOOL_SHORTCUTS.draw, 'P');
+  assert.equal(TOOL_SHORTCUTS.paint, 'B');
+  assert.equal(TOOL_SHORTCUTS.select, 'S');
+  assert.equal(TOOL_SHORTCUTS.erase, 'G');
+
+  assert.equal(resolveToolShortcutFromKey('p'), 'draw');
+  assert.equal(resolveToolShortcutFromKey('B'), 'paint');
+  assert.equal(resolveToolShortcutFromKey('s'), 'select');
+  assert.equal(resolveToolShortcutFromKey('G'), 'erase');
+
+  assert.equal(resolveToolShortcutFromKey('1'), 'draw');
+  assert.equal(resolveToolShortcutFromKey('2'), 'paint');
+  assert.equal(resolveToolShortcutFromKey('3'), 'select');
+  assert.equal(resolveToolShortcutFromKey('4'), 'erase');
+
+  // Must ignore keys when Ctrl / Meta / Alt are held
+  assert.equal(resolveToolShortcutFromKey('s', { ctrlKey: true }), null);
+  assert.equal(resolveToolShortcutFromKey('p', { metaKey: true }), null);
+  assert.equal(resolveToolShortcutFromKey('b', { altKey: true }), null);
+  assert.equal(resolveToolShortcutFromKey('x'), null);
+});
+

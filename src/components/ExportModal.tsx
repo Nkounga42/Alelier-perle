@@ -68,9 +68,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-[#E2E5EB] rounded-xl shadow-xl w-full max-w-md overflow-hidden"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-[#E2E5EB] flex items-center justify-between">
+        <div className="px-6 py-4 flex items-center justify-between">
           <div>
             <h2 id="export-modal-title" className="font-display text-base font-semibold text-[#14181F]">
               Télécharger le patron
@@ -101,7 +101,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               value={fileName}
               onChange={(e) => setFileName(e.target.value)}
               required
-              className="w-full px-3 py-2 text-sm rounded-lg border border-[#CBD5E1] focus:outline-none focus:border-[#1D4ED8]"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
               placeholder="mon-patron-perlage"
             />
           </div>
@@ -119,10 +119,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setFormat(item.id)}
-                  className={`p-2.5 rounded-lg border text-left ${
+                  className={`p-2.5 rounded-lg text-left transition-colors ${
                     format === item.id
-                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                      : 'border-[#E2E5EB] bg-white text-[#334155] hover:border-[#CBD5E1]'
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
+                      : 'bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]'
                   }`}
                 >
                   <div className="text-xs font-semibold">{item.label}</div>
@@ -146,7 +146,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               id="export-resolution"
               value={resolution}
               onChange={(e) => setResolution(e.target.value as ExportResolutionPreset)}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-[#CBD5E1] bg-white focus:outline-none focus:border-[#1D4ED8]"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
             >
               <option value="standard">Web standard (largeur 1000 px)</option>
               <option value="hd">Haute définition (largeur 2000 px)</option>
@@ -196,13 +196,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </label>
 
           {errorMsg && (
-            <p role="alert" className="text-xs text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-2.5">
+            <p role="alert" className="text-xs text-[#DC2626] bg-[#FEF2F2] rounded-lg p-2.5">
               {errorMsg}
             </p>
           )}
         </div>
 
-        <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E5EB] flex items-center justify-end gap-2">
+        <div className="px-6 py-4 bg-[#F8FAFC] flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}

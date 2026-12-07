@@ -33,9 +33,9 @@ export const SavePatternModal: React.FC<SavePatternModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-[#E2E5EB] rounded-xl shadow-xl w-full max-w-sm overflow-hidden"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-[#E2E5EB] flex items-center justify-between">
+        <div className="px-5 py-4 flex items-center justify-between">
           <h2 id="save-modal-title" className="font-display text-base font-semibold text-[#14181F]">
             Enregistrer ce patron
           </h2>
@@ -61,14 +61,14 @@ export const SavePatternModal: React.FC<SavePatternModalProps> = ({
             required
             autoFocus
             placeholder="Ex. Motif losanges printemps"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[#CBD5E1] focus:outline-none focus:border-[#1D4ED8]"
+            className="w-full px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
           />
           <p className="text-[11px] text-[#64748B]">
             Votre patron sera conservé dans « Mes patrons » dans la bibliothèque.
           </p>
         </div>
 
-        <div className="px-5 py-3.5 bg-[#F8FAFC] border-t border-[#E2E5EB] flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 bg-[#F8FAFC] flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}

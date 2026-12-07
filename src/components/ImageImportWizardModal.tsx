@@ -373,9 +373,9 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
       aria-labelledby="import-wizard-title"
       className="fixed inset-0 z-[60] bg-[#0F172A]/60 flex items-center justify-center p-2.5 sm:p-5"
     >
-      <div className="bg-white border border-[#E2E5EB] rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Top Header + 2-Step Progress */}
-        <div className="px-4 sm:px-5 py-3 border-b border-[#E2E5EB] flex items-center justify-between gap-3 bg-white shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] z-10 shrink-0">
           <div className="min-w-0 flex-1">
             <h2
               id="import-wizard-title"
@@ -394,14 +394,14 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
 
           <div className="flex items-center gap-3 shrink-0">
             {/* Step Indicator */}
-            <div className="hidden sm:flex items-center gap-4 text-xs border-r border-[#E2E5EB] pr-4">
+            <div className="hidden sm:flex items-center gap-1.5 text-xs bg-[#F5F6F8] p-1 rounded-lg">
               <button
                 type="button"
                 onClick={() => setStep('crop')}
-                className={`inline-flex items-center gap-1.5 py-1 border-b-2 font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors ${
                   step === 'crop'
-                    ? 'border-[#1D4ED8] text-[#1D4ED8]'
-                    : 'border-transparent text-[#475569] hover:text-[#14181F]'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
                 }`}
               >
                 <Crop className="w-3.5 h-3.5" aria-hidden="true" />
@@ -411,10 +411,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 type="button"
                 onClick={() => rasterSource && setStep('pixelize')}
                 disabled={!rasterSource}
-                className={`inline-flex items-center gap-1.5 py-1 border-b-2 font-medium transition-colors disabled:opacity-40 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors disabled:opacity-40 ${
                   step === 'pixelize'
-                    ? 'border-[#1D4ED8] text-[#1D4ED8]'
-                    : 'border-transparent text-[#475569] hover:text-[#14181F]'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -450,7 +450,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 <div
                   ref={cropStageRef}
                   data-testid="crop-stage"
-                  className="relative bg-[#0F172A] rounded-lg overflow-hidden shadow-md border border-[#CBD5E1] select-none touch-none"
+                  className="relative bg-[#0F172A] rounded-lg overflow-hidden shadow-lg select-none touch-none"
                   style={{
                     width: `min(500px, 78vw, calc(420px * ${imageAspect.toFixed(3)}))`,
                     aspectRatio: `${naturalSize.w} / ${naturalSize.h}`,
@@ -495,7 +495,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     onPointerDown={(e) => beginCropDrag(e, 'move')}
                     onPointerMove={moveCropDrag}
                     onPointerUp={endCropDrag}
-                    className="absolute border-2 border-white shadow-[0_0_0_1px_rgba(29,78,216,0.9)] cursor-move"
+                    className="absolute ring-2 ring-white shadow-[0_0_0_1px_rgba(29,78,216,0.9)] cursor-move"
                     style={{
                       left: `${crop.x * 100}%`,
                       top: `${crop.y * 100}%`,
@@ -523,7 +523,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                         onPointerDown={(e) => beginCropDrag(e, h.id)}
                         onPointerMove={moveCropDrag}
                         onPointerUp={endCropDrag}
-                        className={`absolute w-3.5 h-3.5 bg-white border-2 border-[#1D4ED8] rounded-xs ${h.pos}`}
+                        className={`absolute w-3.5 h-3.5 bg-white ring-2 ring-[#1D4ED8] rounded-xs ${h.pos}`}
                       />
                     ))}
                   </div>
@@ -543,7 +543,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                       </span>
                     </div>
                     <div
-                      className="bg-white rounded-md shadow-md border border-[#CBD5E1] overflow-hidden flex items-center justify-center"
+                      className="bg-white rounded-md shadow-md overflow-hidden flex items-center justify-center"
                       style={{
                         width: `min(280px, 72vw, calc(280px * ${(targetCols / Math.max(1, targetRows)).toFixed(3)}))`,
                         aspectRatio: `${targetCols} / ${targetRows}`,
@@ -574,7 +574,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
 
                     <div
                       data-testid="pixelize-preview"
-                      className="bg-white rounded-md shadow-md border border-[#CBD5E1] overflow-hidden"
+                      className="bg-white rounded-md shadow-md overflow-hidden"
                       style={{
                         width: `min(280px, 72vw, calc(280px * ${(wizardGridCols / Math.max(1, wizardGridRows)).toFixed(3)}))`,
                         aspectRatio: `${wizardGridCols} / ${wizardGridRows}`,
@@ -695,7 +695,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                       <span
                         key={hex}
                         title={hex}
-                        className="w-4 h-4 rounded-xs border border-black/15 shrink-0"
+                        className="w-4 h-4 rounded-xs shadow-xs shrink-0"
                         style={{ backgroundColor: hex }}
                       />
                     ))}
@@ -715,7 +715,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
           </div>
 
           {/* Right Configuration Panel */}
-          <div className="w-full lg:w-80 bg-white border-t lg:border-t-0 lg:border-l border-[#E2E5EB] p-4 sm:p-5 lg:overflow-y-auto space-y-5 shrink-0">
+          <div className="w-full lg:w-80 bg-white shadow-[-1px_0_6px_rgba(15,23,42,0.04)] p-4 sm:p-5 lg:overflow-y-auto space-y-5 shrink-0">
             {step === 'crop' ? (
               <>
                 <section className="space-y-2.5">
@@ -726,7 +726,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setCrop({ x: 0, y: 0, width: 1, height: 1 })}
-                      className="px-2.5 py-2 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-xs font-medium text-[#14181F] transition-colors"
+                      className="px-2.5 py-2 rounded-lg bg-[#F5F6F8] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] text-xs font-medium text-[#14181F] transition-colors"
                     >
                       Image complète
                     </button>
@@ -735,7 +735,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                       onClick={() =>
                         setCrop((c) => fitCropToAspectRatio(c, 1, imageAspect))
                       }
-                      className="px-2.5 py-2 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-xs font-medium text-[#14181F] transition-colors"
+                      className="px-2.5 py-2 rounded-lg bg-[#F5F6F8] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] text-xs font-medium text-[#14181F] transition-colors"
                     >
                       Carré (1:1)
                     </button>
@@ -750,14 +750,14 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                           )
                         )
                       }
-                      className="col-span-2 px-2.5 py-2 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-medium text-[#1D4ED8] transition-colors"
+                      className="col-span-2 px-2.5 py-2 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-medium text-[#1D4ED8] transition-colors"
                     >
                       Ratio du patron ({wizardGridCols} : {wizardGridRows})
                     </button>
                   </div>
                 </section>
 
-                <section className="space-y-3 pt-2 border-t border-[#E2E5EB]">
+                <section className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
                       Ajustement du cadre
@@ -854,10 +854,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                             onClick={() =>
                               updateWizardGridSize(preset.cols, preset.rows, true)
                             }
-                            className={`py-1.5 px-1 rounded-md border font-mono-num text-[11px] font-medium transition-colors ${
+                            className={`py-1.5 px-1 rounded-md font-mono-num text-[11px] font-medium transition-all ${
                               active
-                                ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                                : 'border-[#E2E5EB] bg-[#F8FAFC] text-[#334155] hover:border-[#94A3B8]'
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
+                                : 'bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]'
                             }`}
                           >
                             {preset.label}
@@ -887,7 +887,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 </section>
 
                 {/* Target Region Sizing & Position */}
-                <section className="space-y-3 pt-3 border-t border-[#E2E5EB]">
+                <section className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
                       Zone de l’image
@@ -945,7 +945,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 </section>
 
                 {/* Bead Shape */}
-                <section className="space-y-2 pt-3 border-t border-[#E2E5EB]">
+                <section className="space-y-2 pt-2">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Forme des perles
                   </h3>
@@ -959,10 +959,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                           title={shapeDef.label}
                           aria-label={shapeDef.label}
                           onClick={() => setBeadShape(shapeDef.id)}
-                          className={`flex items-center justify-center p-2 rounded-md border transition-colors ${
+                          className={`flex items-center justify-center p-2 rounded-md transition-all ${
                             active
-                              ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                              : 'border-[#E2E5EB] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
+                              : 'bg-[#F5F6F8] text-[#334155] hover:bg-[#EFF6FF]/60'
                           }`}
                         >
                           <svg width="16" height="16" viewBox="-14 -14 28 28" aria-hidden="true">
@@ -978,7 +978,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 </section>
 
                 {/* Palette & Background Filter */}
-                <section className="space-y-2.5 pt-3 border-t border-[#E2E5EB]">
+                <section className="space-y-2.5 pt-2">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Palette et fond
                   </h3>
@@ -1032,7 +1032,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 </section>
 
                 {/* Color Adjustments before applying */}
-                <section className="space-y-2.5 pt-3 border-t border-[#E2E5EB]">
+                <section className="space-y-2.5 pt-2">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
                       Ajustement des couleurs
@@ -1096,7 +1096,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
 
                 {/* Non-overlap Conflict Handling */}
                 {validExistingItems.length > 0 && (
-                  <section className="space-y-2 pt-3 border-t border-[#E2E5EB]">
+                  <section className="space-y-2 pt-2">
                     <h3 className="font-display text-xs font-semibold text-[#14181F]">
                       Perles déjà posées
                     </h3>
@@ -1132,7 +1132,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
         </div>
 
         {/* Footer Navigation Actions */}
-        <div className="px-5 py-3.5 bg-[#F8FAFC] border-t border-[#E2E5EB] flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 bg-[#F8FAFC] flex items-center justify-between gap-3">
           {step === 'crop' ? (
             <>
               <button
@@ -1157,7 +1157,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep('crop')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-[#334155] bg-white border border-[#E2E5EB] hover:bg-[#F1F5F9]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-[#334155] bg-white shadow-xs hover:bg-[#F1F5F9]"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span>Retour au recadrage</span>

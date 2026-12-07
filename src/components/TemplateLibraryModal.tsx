@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
 import { Trash2, X } from 'lucide-react';
-import { PatronTemplate, SavedCustomPattern, TemplateCategory } from '../types/studio';
+import { PatronTemplate, SavedCustomPattern } from '../types/studio';
 import {
   getTemplateById,
   isPatronCellActive,
@@ -17,8 +17,6 @@ interface TemplateLibraryModalProps {
   onClose: () => void;
 }
 
-type LibraryFilter = 'all' | TemplateCategory | 'custom';
-
 export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
   isOpen,
   activeTemplateId,
@@ -28,158 +26,107 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
   onDeleteSavedPattern,
   onClose,
 }) => {
-  const [filter, setFilter] = useState<LibraryFilter>('all');
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const filteredTemplates = PATRON_TEMPLATES.filter((t) =>
-    filter === 'all' ? true : filter === 'custom' ? false : t.category === filter
-  );
-
-  const showSaved = filter === 'all' || filter === 'custom';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="library-modal-title"
+      data-testid="template-library-modal"
+      onClick={onClose}
       className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#E2E5EB] rounded-xl shadow-xl w-full max-w-4xl max-h-[86vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E2E5EB] flex items-center justify-between gap-4">
-          <div>
-            <h2 id="library-modal-title" className="font-display text-lg font-semibold text-[#14181F]">
-              Bibliothèque de patrons d’objets
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              Chaque patron définit la forme exacte des cases perlables de l’objet à créer.
-            </p>
-          </div>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+      >
+        {/* Simplified Header */}
+        <div className="px-6 py-4 flex items-center justify-between gap-4">
+          <h2 id="library-modal-title" className="font-display text-lg font-semibold text-[#14181F]">
+            Bibliothèque de patrons d’objets
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer la bibliothèque"
-            className="p-2 rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+            className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Filter Tabs */}
-        <div className="px-6 py-3 border-b border-[#E2E5EB] bg-[#F8FAFC] flex items-center gap-2 overflow-x-auto">
-          {[
-            { id: 'all', label: 'Tous les modèles' },
-            { id: 'accessoire', label: 'Accessoires' },
-            { id: 'bijou', label: 'Bijoux' },
-            { id: 'objet', label: 'Objets' },
-            { id: 'libre', label: 'Grille libre' },
-            { id: 'custom', label: `Mes patrons (${savedPatterns.length})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id as LibraryFilter)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                filter === tab.id
-                  ? 'bg-[#1D4ED8] text-white'
-                  : 'bg-white text-[#475569] border border-[#E2E5EB] hover:text-[#14181F]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {/* Simplified Clickable Cards Grid (No Categories) */}
+        <div className="flex-1 overflow-y-auto px-6 pb-6 pt-1 space-y-6">
+          <div
+            data-testid="template-cards-grid"
+            className="grid grid-cols-2 sm:grid-cols-3 gap-4"
+          >
+            {PATRON_TEMPLATES.map((tpl) => (
+              <TemplateCard
+                key={tpl.id}
+                template={tpl}
+                isActive={tpl.id === activeTemplateId}
+                onOpen={() => {
+                  onSelectTemplate(tpl.id);
+                  onClose();
+                }}
+              />
+            ))}
+          </div>
 
-        {/* Grid Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-8">
-          {showSaved && (
+          {savedPatterns.length > 0 && (
             <section aria-labelledby="saved-patterns-heading" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 id="saved-patterns-heading" className="font-display text-sm font-semibold text-[#14181F]">
-                  Mes patrons enregistrés
-                </h3>
-                <span className="font-mono-num text-xs text-[#64748B]">
-                  {savedPatterns.length} projet{savedPatterns.length > 1 ? 's' : ''}
-                </span>
-              </div>
-
-              {savedPatterns.length === 0 ? (
-                <div className="p-5 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] text-xs text-[#64748B]">
-                  Vous n’avez pas encore enregistré de patron personnalisé. Utilisez le bouton « Enregistrer » dans la barre supérieure pour sauvegarder votre composition actuelle.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {savedPatterns.map((saved) => {
-                    const tpl = getTemplateById(saved.state.templateId);
-                    const dateLabel = new Date(saved.savedAt).toLocaleDateString('fr-FR', {
-                      day: 'numeric',
-                      month: 'short',
-                    });
-                    return (
-                      <div
-                        key={saved.id}
-                        className="rounded-lg border border-[#E2E5EB] bg-white p-4 flex flex-col justify-between gap-3 hover:border-[#1D4ED8] transition-colors"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <h4 className="font-display text-sm font-semibold text-[#14181F] truncate">
-                              {saved.name}
-                            </h4>
-                            <p className="text-xs text-[#64748B] mt-0.5">
-                              {tpl.name} · {dateLabel}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteSavedPattern(saved.id)}
-                            aria-label={`Supprimer ${saved.name}`}
-                            className="p-1.5 rounded text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2]"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-[#F1F5F9]">
-                          <span className="font-mono-num text-[11px] text-[#64748B]">
-                            {saved.state.items.length} perle{saved.state.items.length > 1 ? 's' : ''}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onLoadSavedPattern(saved);
-                              onClose();
-                            }}
-                            className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE] transition-colors"
-                          >
-                            Ouvrir
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
-
-          {filteredTemplates.length > 0 && (
-            <section aria-labelledby="preset-templates-heading" className="space-y-3">
-              <h3 id="preset-templates-heading" className="font-display text-sm font-semibold text-[#14181F]">
-                Formes d’objets prédéfinies
+              <h3
+                id="saved-patterns-heading"
+                className="font-display text-sm font-semibold text-[#14181F]"
+              >
+                Mes patrons enregistrés
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {filteredTemplates.map((tpl) => (
-                  <TemplateCard
-                    key={tpl.id}
-                    template={tpl}
-                    isActive={tpl.id === activeTemplateId}
-                    onSelect={() => {
-                      onSelectTemplate(tpl.id);
-                      onClose();
-                    }}
-                  />
-                ))}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {savedPatterns.map((saved) => {
+                  const tpl = getTemplateById(saved.state.templateId);
+                  return (
+                    <article
+                      key={saved.id}
+                      onClick={() => {
+                        onLoadSavedPattern(saved);
+                        onClose();
+                      }}
+                      className="rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] p-3.5 flex items-center justify-between gap-2 transition-all cursor-pointer group"
+                    >
+                      <div className="min-w-0">
+                        <h4 className="font-display text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate">
+                          {saved.name}
+                        </h4>
+                        <p className="text-xs text-[#64748B] truncate mt-0.5">
+                          {tpl.name}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteSavedPattern(saved.id);
+                        }}
+                        aria-label={`Supprimer ${saved.name}`}
+                        className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -192,8 +139,8 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
 const TemplateCard: React.FC<{
   template: PatronTemplate;
   isActive: boolean;
-  onSelect: () => void;
-}> = ({ template, isActive, onSelect }) => {
+  onOpen: () => void;
+}> = ({ template, isActive, onOpen }) => {
   const cols = template.defaultCols;
   const rows = template.defaultRows;
   const cells: Array<{ c: number; r: number; active: boolean }> = [];
@@ -208,17 +155,20 @@ const TemplateCard: React.FC<{
   }
 
   return (
-    <div
-      className={`rounded-lg border p-4 flex flex-col justify-between gap-4 transition-colors ${
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid={`template-card-${template.id}`}
+      className={`text-left rounded-xl p-3.5 flex flex-col gap-3 transition-all cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
         isActive
-          ? 'border-[#1D4ED8] bg-[#EFF6FF]/40'
-          : 'border-[#E2E5EB] bg-white hover:border-[#94A3B8]'
+          ? 'bg-[#EFF6FF] shadow-sm ring-2 ring-[#1D4ED8]/35'
+          : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/80 hover:shadow-md'
       }`}
     >
-      <div className="flex items-center justify-center h-32 bg-[#F8FAFC] rounded-md border border-[#E2E5EB] p-3">
+      <div className="w-full h-28 bg-white rounded-lg p-3 flex items-center justify-center shadow-xs">
         <svg
           viewBox={`0 0 ${cols * 10} ${rows * 10}`}
-          className="h-full max-w-full w-auto"
+          className="h-full max-w-full w-auto transition-transform duration-150 group-hover:scale-105"
           aria-hidden="true"
         >
           {cells.map((cell) =>
@@ -246,32 +196,9 @@ const TemplateCard: React.FC<{
         </svg>
       </div>
 
-      <div className="space-y-1">
-        <h4 className="font-display text-sm font-semibold text-[#14181F]">
-          {template.name}
-        </h4>
-        <p className="text-xs text-[#64748B] leading-relaxed">
-          {template.description}
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between pt-2 border-t border-[#F1F5F9]">
-        <span className="font-mono-num text-[11px] text-[#475569]">
-          {cols} × {rows} · {template.beadSizeMm} mm
-        </span>
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-label={`Utiliser le patron ${template.name}`}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            isActive
-              ? 'bg-[#1D4ED8] text-white'
-              : 'bg-[#F5F6F8] text-[#14181F] hover:bg-[#1D4ED8] hover:text-white'
-          }`}
-        >
-          {isActive ? 'Sélectionné' : 'Utiliser ce patron'}
-        </button>
-      </div>
-    </div>
+      <h4 className="font-display text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate px-0.5">
+        {template.name}
+      </h4>
+    </button>
   );
 };

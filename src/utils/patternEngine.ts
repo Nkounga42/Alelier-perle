@@ -1,5 +1,6 @@
 import {
   BeadItem,
+  BeadToolMode,
   ExportQuality,
   ExportResolutionPreset,
   GridCellCoord,
@@ -9,6 +10,7 @@ import {
   ProjectState,
   RepeatMode,
   SavedCustomPattern,
+  SavedProjectEntry,
   ShapeKind,
 } from '../types/studio';
 
@@ -36,15 +38,34 @@ export const SHAPE_CATALOG: ShapeDefinition[] = [
 ];
 
 export const CURATED_BEAD_PALETTE: string[] = [
+  // Bleus & Turquoise
   '#1E3A8A', // Bleu saphir
   '#2563EB', // Bleu cobalt
+  '#0284C7', // Bleu azur
+  '#38BDF8', // Bleu ciel
+  '#06B6D4', // Turquoise
   '#0F766E', // Vert émeraude
+  // Verts & Nature
   '#15803D', // Vert forêt
-  '#B91C1C', // Rouge rubis
+  '#10B981', // Vert menthe
+  '#84CC16', // Vert anis
+  '#65A30D', // Olive claire
+  // Ors, Jaunes & Cuivres
+  '#FACC15', // Or solaire
+  '#F59E0B', // Miel doré
   '#D97706', // Ambre doré
+  '#EA580C', // Corail orangé
   '#7C2D12', // Bois / Marron
+  // Rouges, Roses & Violets
+  '#B91C1C', // Rouge rubis
+  '#E11D48', // Framboise
+  '#EC4899', // Rose vif
+  '#F9A8D4', // Rose poudré
+  '#7C3AED', // Améthyste
+  '#A855F7', // Lavande vive
+  // Neutres & Nacrés
   '#111827', // Onyx noir
-  '#94A3B8', // Perle argentée
+  '#64748B', // Hématite grise
   '#F8FAFC', // Perle nacrée
 ];
 
@@ -52,15 +73,28 @@ export const BACKGROUND_SWATCHES: string[] = [
   '#FFFFFF',
   '#F8FAFC',
   '#F1F5F9',
+  '#E2E8F0',
   '#EFF6FF',
+  '#E0F2FE',
   '#ECFDF5',
   '#FEF3C7',
   '#FCE7F3',
+  '#F3E8FF',
   '#1E293B',
   '#0F172A',
 ];
 
 export const PATRON_TEMPLATES: PatronTemplate[] = [
+  {
+    id: 'planche-libre',
+    name: 'Grille libre carrée',
+    category: 'libre',
+    description: 'Grille complète sans découpe pour créer librement vos propres formes.',
+    defaultCols: 10,
+    defaultRows: 10,
+    beadSizeMm: 6,
+    maskKey: 'libre',
+  },
   {
     id: 'sac-main-perle',
     name: 'Sac à main perlé',
@@ -110,16 +144,6 @@ export const PATRON_TEMPLATES: PatronTemplate[] = [
     defaultRows: 11,
     beadSizeMm: 5,
     maskKey: 'etoile',
-  },
-  {
-    id: 'planche-libre',
-    name: 'Grille libre carrée',
-    category: 'libre',
-    description: 'Grille complète sans découpe pour créer librement vos propres formes.',
-    defaultCols: 10,
-    defaultRows: 10,
-    beadSizeMm: 6,
-    maskKey: 'libre',
   },
 ];
 
@@ -997,3 +1021,334 @@ export function updateSelectedBeadItems(
     };
   });
 }
+
+// Paint Tool Helper (changes color of existing shape bead on cell without adding/overlapping)
+export function paintBeadColorAtCell(
+  items: BeadItem[],
+  col: number,
+  row: number,
+  color: string
+): { changed: boolean; items: BeadItem[] } {
+  const hit = findItemAtCell(items, col, row);
+  if (!hit || hit.kind !== 'shape') {
+    return { changed: false, items };
+  }
+  if (hit.color.toLowerCase() === color.toLowerCase()) {
+    return { changed: false, items };
+  }
+  return {
+    changed: true,
+    items: items.map((item) =>
+      item.id === hit.id ? { ...item, color } : item
+    ),
+  };
+}
+
+// Persistent Projects Hub Helpers
+const PROJECTS_STORAGE_KEY = 'atelier_trame_projects_v1';
+
+export function buildSeedProjects(): SavedProjectEntry[] {
+  const now = Date.now();
+
+  // 1. Sac à main saphir & ambre
+  const sacState: ProjectState = structuredClone(INITIAL_PROJECT_STATE);
+
+  // 2. Cœur rubis & perle (11x10)
+  const coeurItems: BeadItem[] = [];
+  for (let r = 1; r <= 10; r++) {
+    for (let c = 1; c <= 11; c++) {
+      if (!isPatronCellActive('coeur', c, r, 11, 10)) continue;
+      const isCenterHighlight = c >= 5 && c <= 7 && r >= 4 && r <= 6;
+      coeurItems.push({
+        id: `seed-coeur-${r}-${c}`,
+        name: isCenterHighlight ? 'Perle ronde' : 'Cœur',
+        kind: 'shape',
+        col: c,
+        row: r,
+        colSpan: 1,
+        rowSpan: 1,
+        shape: isCenterHighlight ? 'circle' : 'heart',
+        color: isCenterHighlight ? '#F8FAFC' : '#B91C1C',
+        imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+        cellScale: 80,
+        rotation: 0,
+        opacity: 100,
+      });
+    }
+  }
+  const coeurState: ProjectState = {
+    templateId: 'coeur-perle',
+    backgroundColor: '#FFFFFF',
+    gridCols: 11,
+    gridRows: 10,
+    showThreads: true,
+    showGrid: true,
+    items: coeurItems,
+  };
+
+  // 3. Bracelet manchette émeraude & doré (14x6)
+  const braceletItems: BeadItem[] = [];
+  for (let r = 1; r <= 6; r++) {
+    for (let c = 1; c <= 14; c++) {
+      if (!isPatronCellActive('bracelet', c, r, 14, 6)) continue;
+      const isDiamondCenter = (c + r) % 2 === 0;
+      braceletItems.push({
+        id: `seed-brac-${r}-${c}`,
+        name: isDiamondCenter ? 'Losange' : 'Perle carrée',
+        kind: 'shape',
+        col: c,
+        row: r,
+        colSpan: 1,
+        rowSpan: 1,
+        shape: isDiamondCenter ? 'diamond' : 'square',
+        color: isDiamondCenter ? '#D97706' : '#0F766E',
+        imageAdjustments: { ...DEFAULT_IMAGE_ADJUSTMENTS },
+        cellScale: 78,
+        rotation: 0,
+        opacity: 100,
+      });
+    }
+  }
+  const braceletState: ProjectState = {
+    templateId: 'bracelet-manchette',
+    backgroundColor: '#F8FAFC',
+    gridCols: 14,
+    gridRows: 6,
+    showThreads: true,
+    showGrid: true,
+    items: braceletItems,
+  };
+
+  return [
+    {
+      id: 'proj-seed-sac',
+      name: 'Sac à main saphir & ambre',
+      updatedAt: new Date(now - 1000 * 60 * 35).toISOString(),
+      state: sacState,
+    },
+    {
+      id: 'proj-seed-coeur',
+      name: 'Cœur rubis & perle',
+      updatedAt: new Date(now - 1000 * 60 * 60 * 5).toISOString(),
+      state: coeurState,
+    },
+    {
+      id: 'proj-seed-bracelet',
+      name: 'Bracelet manchette émeraude',
+      updatedAt: new Date(now - 1000 * 60 * 60 * 24).toISOString(),
+      state: braceletState,
+    },
+  ];
+}
+
+export function loadProjectsFromStorage(
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): SavedProjectEntry[] {
+  if (!storage) return buildSeedProjects();
+  try {
+    const raw = storage.getItem(PROJECTS_STORAGE_KEY);
+    if (raw === null) {
+      const seeded = buildSeedProjects();
+      storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return buildSeedProjects();
+  }
+}
+
+export function saveProjectsToStorage(
+  projects: SavedProjectEntry[],
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export function upsertProjectInList(
+  projects: SavedProjectEntry[],
+  entry: SavedProjectEntry
+): SavedProjectEntry[] {
+  const rest = projects.filter((p) => p.id !== entry.id);
+  return [entry, ...rest];
+}
+
+export function duplicateProjectInList(
+  projects: SavedProjectEntry[],
+  id: string
+): SavedProjectEntry[] {
+  const target = projects.find((p) => p.id === id);
+  if (!target) return projects;
+  const copy: SavedProjectEntry = {
+    id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: `${target.name} (copie)`,
+    updatedAt: new Date().toISOString(),
+    state: structuredClone(target.state),
+  };
+  return [copy, ...projects];
+}
+
+export function deleteProjectFromList(
+  projects: SavedProjectEntry[],
+  id: string
+): SavedProjectEntry[] {
+  return projects.filter((p) => p.id !== id);
+}
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+export function filterProjectsByQuery(
+  projects: SavedProjectEntry[],
+  query: string
+): SavedProjectEntry[] {
+  const normalizedQuery = normalizeSearchToken(query);
+  if (!normalizedQuery) return projects;
+
+  return projects.filter((entry) => {
+    const tpl = getTemplateById(entry.state.templateId);
+    const haystack = normalizeSearchToken(
+      `${entry.name} ${tpl.name} ${entry.state.gridCols}x${entry.state.gridRows}`
+    );
+    return haystack.includes(normalizedQuery);
+  });
+}
+
+export function renameProjectInList(
+  projects: SavedProjectEntry[],
+  id: string,
+  nextName: string
+): SavedProjectEntry[] {
+  const trimmed = nextName.trim();
+  if (!trimmed) return projects;
+  return projects.map((entry) =>
+    entry.id === id
+      ? {
+          ...entry,
+          name: trimmed,
+          updatedAt: new Date().toISOString(),
+        }
+      : entry
+  );
+}
+
+export function buildProjectCopyPayload(entry: SavedProjectEntry): string {
+  return JSON.stringify(
+    {
+      name: entry.name,
+      state: entry.state,
+    },
+    null,
+    2
+  );
+}
+
+export function encodeSharedProjectToken(entry: SavedProjectEntry): string {
+  const json = JSON.stringify({
+    name: entry.name,
+    state: entry.state,
+  });
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeSharedProjectToken(
+  token: string
+): { name: string; state: ProjectState } | null {
+  try {
+    const padded = token.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const base64 = padded + '='.repeat(padLen);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (
+      !parsed ||
+      typeof parsed.name !== 'string' ||
+      !parsed.state ||
+      typeof parsed.state.gridCols !== 'number' ||
+      typeof parsed.state.gridRows !== 'number' ||
+      !Array.isArray(parsed.state.items)
+    ) {
+      return null;
+    }
+    return {
+      name: parsed.name,
+      state: parsed.state as ProjectState,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clampFloatingPalettePosition(
+  rawX: number,
+  rawY: number,
+  menuWidth: number,
+  menuHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  padding = 12
+): { x: number; y: number } {
+  const maxX = Math.max(padding, viewportWidth - menuWidth - padding);
+  const maxY = Math.max(padding, viewportHeight - menuHeight - padding);
+  return {
+    x: Math.min(Math.max(padding, rawX), maxX),
+    y: Math.min(Math.max(padding, rawY), maxY),
+  };
+}
+
+export const TOOL_SHORTCUTS: Record<BeadToolMode, string> = {
+  draw: 'P',
+  paint: 'B',
+  select: 'S',
+  erase: 'G',
+};
+
+export function resolveToolShortcutFromKey(
+  key: string,
+  modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}
+): BeadToolMode | null {
+  if (modifiers.ctrlKey || modifiers.metaKey || modifiers.altKey) {
+    return null;
+  }
+  const normalized = key.trim().toLowerCase();
+  switch (normalized) {
+    case 'p':
+    case '1':
+      return 'draw';
+    case 'b':
+    case '2':
+      return 'paint';
+    case 's':
+    case '3':
+      return 'select';
+    case 'g':
+    case '4':
+      return 'erase';
+    default:
+      return null;
+  }
+}
+

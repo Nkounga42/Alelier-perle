@@ -11,6 +11,7 @@ import {
 } from './components/ImageImportWizardModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
+import { ProjectsHomeView } from './components/ProjectsHomeView';
 import { SavePatternModal } from './components/SavePatternModal';
 import { TemplateLibraryModal } from './components/TemplateLibraryModal';
 import { TopToolbar } from './components/TopToolbar';
@@ -21,19 +22,22 @@ import {
   ExportOptions,
   GridCellCoord,
   ProjectState,
-  RepeatMode,
   SavedCustomPattern,
+  SavedProjectEntry,
   ShapeKind,
 } from './types/studio';
 import { exportProjectFile } from './utils/canvasExporter';
 import {
+  buildProjectCopyPayload,
   buildStarterSacBeads,
   canPlaceBeadItem,
   createBeadItem,
   createHistory,
   CURATED_BEAD_PALETTE,
+  decodeSharedProjectToken,
   deleteCustomPatternFromStorage,
-  fillEmptyCellsWithMotif,
+  deleteProjectFromList,
+  duplicateProjectInList,
   fillSelectedCellsWithBeads,
   filterValidSelectedCells,
   findItemAtCell,
@@ -42,19 +46,41 @@ import {
   getTemplateById,
   HistoryState,
   INITIAL_PROJECT_STATE,
+  loadProjectsFromStorage,
   loadSavedPatterns,
   moveSelectedItemsByDelta,
+  paintBeadColorAtCell,
   pushHistoryState,
   redoHistoryState,
+  renameProjectInList,
+  resolveToolShortcutFromKey,
   saveCustomPatternToStorage,
+  saveProjectsToStorage,
   toggleCellInSelection,
   undoHistoryState,
   updateSelectedBeadItems,
+  upsertProjectInList,
 } from './utils/patternEngine';
 
 export default function App() {
+  const [projects, setProjects] = useState<SavedProjectEntry[]>(() =>
+    loadProjectsFromStorage()
+  );
+  const [screen, setScreen] = useState<'home' | 'editor'>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('autostart') === '1'
+    ) {
+      return 'editor';
+    }
+    return 'home';
+  });
+  const [activeProjectId, setActiveProjectId] = useState<string>(
+    () => projects[0]?.id ?? 'proj-seed-sac'
+  );
+
   const [history, setHistory] = useState<HistoryState<ProjectState>>(() =>
-    createHistory(INITIAL_PROJECT_STATE)
+    createHistory(projects[0]?.state ?? INITIAL_PROJECT_STATE)
   );
   const project = history.present;
 
@@ -75,13 +101,13 @@ export default function App() {
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [importQueue, setImportQueue] = useState<ImportedImageCandidate[]>([]);
 
-  const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeTemplate = getTemplateById(project.templateId);
+  const activeProjectEntry = projects.find((p) => p.id === activeProjectId) ?? null;
   const validSelectedCells = useMemo(
     () =>
       filterValidSelectedCells(
@@ -99,6 +125,24 @@ export default function App() {
   const liveSelectedCellsRef = useRef<GridCellCoord[]>(validSelectedCells);
   liveSelectedCellsRef.current = validSelectedCells;
 
+  // Auto-persist edits made in editor back to the active project card
+  useEffect(() => {
+    if (screen !== 'editor') return;
+    setProjects((prev) => {
+      const existing = prev.find((p) => p.id === activeProjectId);
+      if (!existing) return prev;
+      if (existing.state === project) return prev;
+      const updatedEntry: SavedProjectEntry = {
+        ...existing,
+        updatedAt: new Date().toISOString(),
+        state: project,
+      };
+      const nextList = upsertProjectInList(prev, updatedEntry);
+      saveProjectsToStorage(nextList);
+      return nextList;
+    });
+  }, [project, activeProjectId, screen]);
+
   const activeCellCount = useMemo(
     () =>
       getActivePatronCells(
@@ -112,6 +156,46 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleHashShare = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith('#partage=')) return;
+      const token = hash.slice('#partage='.length);
+      const decoded = decodeSharedProjectToken(token);
+      if (!decoded) return;
+
+      const importedEntry: SavedProjectEntry = {
+        id: `proj-shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: `${decoded.name} (partagé)`,
+        updatedAt: new Date().toISOString(),
+        state: decoded.state,
+      };
+      setProjects((prev) => {
+        const nextList = upsertProjectInList(prev, importedEntry);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
+      committedSnapshotRef.current = importedEntry.state;
+      liveProjectRef.current = importedEntry.state;
+      setActiveProjectId(importedEntry.id);
+      setHistory(createHistory(importedEntry.state));
+      setSelectedCells([]);
+      setScreen('editor');
+      showToast(`Projet partagé « ${decoded.name} » ouvert.`);
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    };
+
+    handleHashShare();
+    window.addEventListener('hashchange', handleHashShare);
+    return () => window.removeEventListener('hashchange', handleHashShare);
+  }, [showToast]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -168,18 +252,25 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard Shortcuts for Undo / Redo / Selection actions
+  // Keyboard Shortcuts for Tools / Undo / Redo / Selection actions
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (screen !== 'editor') return;
+      if (isTemplatesOpen || isExportOpen || isSaveOpen || importQueue.length > 0) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT')
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
       ) {
         return;
       }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -187,19 +278,27 @@ export default function App() {
         } else {
           handleUndo();
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && toolMode === 'select') {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && toolMode === 'select') {
         e.preventDefault();
         const cur = liveProjectRef.current;
         const tpl = getTemplateById(cur.templateId);
         setSelectedCells(
           getActivePatronCells(tpl.maskKey, cur.gridCols, cur.gridRows)
         );
-      } else if (e.key === 'Escape') {
+        return;
+      }
+      if (e.key === 'Escape') {
         setSelectedCells([]);
-      } else if (
+        return;
+      }
+      if (
         (e.key === 'Delete' || e.key === 'Backspace') &&
         selectedItems.length > 0
       ) {
@@ -212,11 +311,33 @@ export default function App() {
           }),
           true
         );
+        return;
+      }
+
+      const nextTool = resolveToolShortcutFromKey(e.key, {
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+      });
+      if (nextTool) {
+        e.preventDefault();
+        setToolMode(nextTool);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, toolMode, selectedItems, applyProjectChange]);
+  }, [
+    screen,
+    isTemplatesOpen,
+    isExportOpen,
+    isSaveOpen,
+    importQueue.length,
+    handleUndo,
+    handleRedo,
+    toolMode,
+    selectedItems,
+    applyProjectChange,
+  ]);
 
   // Place a single non-overlapping bead on cell (col, row)
   const handlePlaceBead = useCallback(
@@ -264,6 +385,22 @@ export default function App() {
       setSelectedCells([{ col, row }]);
     },
     [activeShape, activeColor, applyProjectChange, showToast]
+  );
+
+  // Paint existing bead color on cell (col, row) without adding or overlapping
+  const handlePaintAtCell = useCallback(
+    (col: number, row: number) => {
+      const current = liveProjectRef.current;
+      const res = paintBeadColorAtCell(current.items, col, row, activeColor);
+      if (!res.changed) return;
+      const nextProject: ProjectState = {
+        ...current,
+        items: res.items,
+      };
+      liveProjectRef.current = nextProject;
+      applyProjectChange(() => nextProject, false);
+    },
+    [activeColor, applyProjectChange]
   );
 
   // Erase item occupying cell (col, row)
@@ -516,40 +653,6 @@ export default function App() {
     [applyProjectChange]
   );
 
-  const handleFillEmptyMotif = useCallback(
-    (mode: RepeatMode) => {
-      const current = liveProjectRef.current;
-      const tpl = getTemplateById(current.templateId);
-      const result = fillEmptyCellsWithMotif(
-        current.items,
-        tpl.maskKey,
-        current.gridCols,
-        current.gridRows,
-        mode,
-        activeShape,
-        activeColor
-      );
-
-      if (result.addedCount === 0) {
-        showToast('Aucune case libre disponible pour ce motif.');
-        return;
-      }
-
-      applyProjectChange(
-        (prev) => ({
-          ...prev,
-          items: result.items,
-        }),
-        true
-      );
-      showToast(
-        `${result.addedCount} perle${result.addedCount > 1 ? 's' : ''} ajoutée${result.addedCount > 1 ? 's' : ''} sur les cases libres.`
-      );
-      setMobileLeftOpen(false);
-    },
-    [activeShape, activeColor, applyProjectChange, showToast]
-  );
-
   const handleClearGrid = useCallback(() => {
     if (liveProjectRef.current.items.length === 0) return;
     applyProjectChange((prev) => ({ ...prev, items: [] }), true);
@@ -646,8 +749,163 @@ export default function App() {
     [applyProjectChange, showToast]
   );
 
+  const handleOpenProject = useCallback((entry: SavedProjectEntry) => {
+    const nextState = entry.state;
+    committedSnapshotRef.current = nextState;
+    liveProjectRef.current = nextState;
+    setActiveProjectId(entry.id);
+    setHistory(createHistory(nextState));
+    setSelectedCells([]);
+    setScreen('editor');
+  }, []);
+
+  const handleCreateNewProjectFromTemplate = useCallback(
+    (templateId: string) => {
+      const tpl = getTemplateById(templateId);
+      const nextState: ProjectState = {
+        templateId,
+        backgroundColor: '#FFFFFF',
+        gridCols: tpl.defaultCols,
+        gridRows: tpl.defaultRows,
+        showThreads: true,
+        showGrid: true,
+        items: templateId === 'sac-main-perle' ? buildStarterSacBeads() : [],
+      };
+      const newEntry: SavedProjectEntry = {
+        id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: tpl.name,
+        updatedAt: new Date().toISOString(),
+        state: nextState,
+      };
+      setProjects((prev) => {
+        const nextList = upsertProjectInList(prev, newEntry);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
+      committedSnapshotRef.current = nextState;
+      liveProjectRef.current = nextState;
+      setActiveProjectId(newEntry.id);
+      setHistory(createHistory(nextState));
+      setSelectedCells([]);
+      setScreen('editor');
+      showToast(`Nouveau projet « ${tpl.name} » créé.`);
+    },
+    [showToast]
+  );
+
+  const handleDuplicateProject = useCallback(
+    (id: string) => {
+      setProjects((prev) => {
+        const nextList = duplicateProjectInList(prev, id);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
+      showToast('Projet dupliqué.');
+    },
+    [showToast]
+  );
+
+  const handleDeleteProject = useCallback(
+    (id: string) => {
+      setProjects((prev) => {
+        const nextList = deleteProjectFromList(prev, id);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
+      showToast('Projet supprimé.');
+    },
+    [showToast]
+  );
+
+  const handleRenameProject = useCallback(
+    (id: string, nextName: string) => {
+      const trimmed = nextName.trim();
+      if (!trimmed) return;
+      setProjects((prev) => {
+        const nextList = renameProjectInList(prev, id, trimmed);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
+      showToast(`Projet renommé en « ${trimmed} ».`);
+    },
+    [showToast]
+  );
+
+  const handleCopyProject = useCallback(
+    async (entry: SavedProjectEntry) => {
+      const payload = buildProjectCopyPayload(entry);
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(payload);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+
+      if (!copied) {
+        try {
+          const el = document.createElement('textarea');
+          el.value = payload;
+          el.setAttribute('readonly', '');
+          el.style.position = 'fixed';
+          el.style.opacity = '0';
+          document.body.appendChild(el);
+          el.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(el);
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (copied) {
+        showToast(`« ${entry.name} » copié dans le presse-papiers.`);
+      } else {
+        showToast('Impossible d’accéder au presse-papiers.');
+      }
+    },
+    [showToast]
+  );
+
+  const handleImportNewProjectClick = useCallback(() => {
+    const tpl = getTemplateById('planche-libre');
+    const nextState: ProjectState = {
+      templateId: tpl.id,
+      backgroundColor: '#FFFFFF',
+      gridCols: 20,
+      gridRows: 20,
+      showThreads: true,
+      showGrid: true,
+      items: [],
+    };
+    const newEntry: SavedProjectEntry = {
+      id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: 'Motif importé',
+      updatedAt: new Date().toISOString(),
+      state: nextState,
+    };
+    setProjects((prev) => {
+      const nextList = upsertProjectInList(prev, newEntry);
+      saveProjectsToStorage(nextList);
+      return nextList;
+    });
+    committedSnapshotRef.current = nextState;
+    liveProjectRef.current = nextState;
+    setActiveProjectId(newEntry.id);
+    setHistory(createHistory(nextState));
+    setSelectedCells([]);
+    setScreen('editor');
+    window.setTimeout(() => fileInputRef.current?.click(), 50);
+  }, []);
+
   const handleSelectTemplate = useCallback(
     (templateId: string) => {
+      if (screen === 'home') {
+        handleCreateNewProjectFromTemplate(templateId);
+        return;
+      }
       const tpl = getTemplateById(templateId);
       applyProjectChange((prev) => {
         const nextItems =
@@ -663,7 +921,7 @@ export default function App() {
       setSelectedCells([]);
       showToast(`Patron « ${tpl.name} » appliqué.`);
     },
-    [applyProjectChange, showToast]
+    [screen, handleCreateNewProjectFromTemplate, applyProjectChange, showToast]
   );
 
   const handleChangeGridSize = useCallback(
@@ -696,19 +954,52 @@ export default function App() {
     (name: string) => {
       const updated = saveCustomPatternToStorage(name, project);
       setSavedPatterns(updated);
+      setProjects((prev) => {
+        const existing = prev.find((p) => p.id === activeProjectId);
+        if (!existing) return prev;
+        const renamed: SavedProjectEntry = {
+          ...existing,
+          name: name.trim() || existing.name,
+          updatedAt: new Date().toISOString(),
+          state: project,
+        };
+        const nextList = upsertProjectInList(prev, renamed);
+        saveProjectsToStorage(nextList);
+        return nextList;
+      });
       showToast(`Patron « ${name} » enregistré dans votre bibliothèque.`);
     },
-    [project, showToast]
+    [project, activeProjectId, showToast]
   );
 
   const handleLoadSavedPattern = useCallback(
     (saved: SavedCustomPattern) => {
       const restored = structuredClone(saved.state);
-      applyProjectChange(() => restored, true);
-      setSelectedCells([]);
+      if (screen === 'home') {
+        const newEntry: SavedProjectEntry = {
+          id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: saved.name,
+          updatedAt: new Date().toISOString(),
+          state: restored,
+        };
+        setProjects((prev) => {
+          const nextList = upsertProjectInList(prev, newEntry);
+          saveProjectsToStorage(nextList);
+          return nextList;
+        });
+        committedSnapshotRef.current = restored;
+        liveProjectRef.current = restored;
+        setActiveProjectId(newEntry.id);
+        setHistory(createHistory(restored));
+        setSelectedCells([]);
+        setScreen('editor');
+      } else {
+        applyProjectChange(() => restored, true);
+        setSelectedCells([]);
+      }
       showToast(`Patron « ${saved.name} » chargé.`);
     },
-    [applyProjectChange, showToast]
+    [screen, applyProjectChange, showToast]
   );
 
   const handleDeleteSavedPattern = useCallback(
@@ -748,218 +1039,206 @@ export default function App() {
         }}
       />
 
-      <TopToolbar
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
-        showGrid={project.showGrid}
-        showThreads={project.showThreads}
-        activeTemplateName={activeTemplate.name}
-        onImportClick={() => fileInputRef.current?.click()}
-        onOpenTemplates={() => setIsTemplatesOpen(true)}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        onToggleGrid={() =>
-          applyProjectChange(
-            (prev) => ({ ...prev, showGrid: !prev.showGrid }),
-            false
-          )
-        }
-        onToggleThreads={() =>
-          applyProjectChange(
-            (prev) => ({ ...prev, showThreads: !prev.showThreads }),
-            false
-          )
-        }
-        onOpenSaveModal={() => setIsSaveOpen(true)}
-        onOpenExportModal={() => setIsExportOpen(true)}
-        onToggleMobileLeft={() => {
-          setMobileLeftOpen((v) => !v);
-          setMobileRightOpen(false);
-        }}
-        onToggleMobileRight={() => {
-          setMobileRightOpen((v) => !v);
-          setMobileLeftOpen(false);
-        }}
-      />
-
-      {/* Main 3-Column Studio Workspace */}
-      <div className="flex-1 flex min-h-0 relative">
-        {/* Desktop Left Panel */}
-        <div className="hidden lg:flex h-full">
-          <LeftLibraryPanel
-            toolMode={toolMode}
-            activeShape={activeShape}
-            activeColor={activeColor}
-            items={project.items}
-            activeCellCount={activeCellCount}
-            onChangeToolMode={setToolMode}
-            onSelectShape={(shape) => {
-              setActiveShape(shape);
-              if (toolMode === 'erase') setToolMode('draw');
+      {screen === 'home' ? (
+        <ProjectsHomeView
+          projects={projects}
+          onOpenProject={handleOpenProject}
+          onNewProjectClick={() => setIsTemplatesOpen(true)}
+          onImportNewProjectClick={handleImportNewProjectClick}
+          onRenameProject={handleRenameProject}
+          onCopyProject={handleCopyProject}
+          onDuplicateProject={handleDuplicateProject}
+          onDeleteProject={handleDeleteProject}
+          onNotify={showToast}
+        />
+      ) : (
+        <>
+          <TopToolbar
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            showGrid={project.showGrid}
+            showThreads={project.showThreads}
+            activeTemplateName={activeProjectEntry?.name ?? activeTemplate.name}
+            onBackToProjects={() => {
+              setSelectedCells([]);
+              setScreen('home');
             }}
-            onSelectColor={(color) => {
-              setActiveColor(color);
-              if (toolMode === 'erase') setToolMode('draw');
-            }}
-            onFillEmptyMotif={handleFillEmptyMotif}
-            onClearGrid={handleClearGrid}
             onImportClick={() => fileInputRef.current?.click()}
             onOpenTemplates={() => setIsTemplatesOpen(true)}
-          />
-        </div>
-
-        {/* Mobile Left Drawer */}
-        {mobileLeftOpen && (
-          <div className="fixed inset-0 z-40 flex lg:hidden bg-[#0F172A]/40">
-            <LeftLibraryPanel
-              toolMode={toolMode}
-              activeShape={activeShape}
-              activeColor={activeColor}
-              items={project.items}
-              activeCellCount={activeCellCount}
-              onChangeToolMode={(m) => {
-                setToolMode(m);
-                setMobileLeftOpen(false);
-              }}
-              onSelectShape={(shape) => {
-                setActiveShape(shape);
-                setToolMode('draw');
-                setMobileLeftOpen(false);
-              }}
-              onSelectColor={setActiveColor}
-              onFillEmptyMotif={handleFillEmptyMotif}
-              onClearGrid={handleClearGrid}
-              onImportClick={() => {
-                fileInputRef.current?.click();
-                setMobileLeftOpen(false);
-              }}
-              onOpenTemplates={() => {
-                setMobileLeftOpen(false);
-                setIsTemplatesOpen(true);
-              }}
-              onCloseMobile={() => setMobileLeftOpen(false)}
-            />
-            <div
-              className="flex-1"
-              onClick={() => setMobileLeftOpen(false)}
-              aria-hidden="true"
-            />
-          </div>
-        )}
-
-        {/* Central Canvas Workspace */}
-        <WorkspaceCanvas
-          project={project}
-          template={activeTemplate}
-          toolMode={toolMode}
-          selectedCells={validSelectedCells}
-          selectedItems={selectedItems}
-          onSetSelectedCells={setSelectedCells}
-          onToggleSelectCell={handleToggleSelectCell}
-          onClearSelection={handleClearSelection}
-          onPlaceBead={handlePlaceBead}
-          onEraseAtCell={handleEraseAtCell}
-          onMoveSelectedByDelta={handleMoveSelectedByDelta}
-          onFillSelectedCells={handleFillSelectedCells}
-          onDeleteSelectedItems={handleDeleteSelectedItems}
-          onUpdateItem={handleUpdateItem}
-          onCommitHistory={handleCommitHistory}
-          onDropFiles={(files) => handleImportFiles(files)}
-          onInactiveCellClick={() =>
-            showToast('Case hors de la forme du patron de l’objet.')
-          }
-        />
-
-        {/* Desktop Right Inspector */}
-        <div className="hidden lg:flex h-full">
-          <InspectorPanel
-            selectedCells={validSelectedCells}
-            selectedItems={selectedItems}
-            backgroundColor={project.backgroundColor}
-            gridCols={project.gridCols}
-            gridRows={project.gridRows}
-            activeCellCount={activeCellCount}
-            template={activeTemplate}
-            showThreads={project.showThreads}
-            onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
-            onUpdateItem={handleUpdateItem}
-            onUpdateSelectedItems={handleUpdateSelectedItems}
-            onMoveSelectedByDelta={handleMoveSelectedByDelta}
-            onFillSelectedCells={handleFillSelectedCells}
-            onDeleteSelectedItems={handleDeleteSelectedItems}
-            onClearSelection={handleClearSelection}
-            onCommitHistory={handleCommitHistory}
-            onDeleteItem={handleDeleteItem}
-            onChangeBackground={(color) =>
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onToggleGrid={() =>
               applyProjectChange(
-                (prev) => ({ ...prev, backgroundColor: color }),
-                true
+                (prev) => ({ ...prev, showGrid: !prev.showGrid }),
+                false
               )
             }
-            onChangeGridSize={handleChangeGridSize}
             onToggleThreads={() =>
               applyProjectChange(
                 (prev) => ({ ...prev, showThreads: !prev.showThreads }),
                 false
               )
             }
-            onOpenTemplates={() => setIsTemplatesOpen(true)}
+            onOpenSaveModal={() => setIsSaveOpen(true)}
+            onOpenExportModal={() => setIsExportOpen(true)}
+            onToggleMobileRight={() => setMobileRightOpen((v) => !v)}
           />
-        </div>
 
-        {/* Mobile Right Drawer */}
-        {mobileRightOpen && (
-          <div className="fixed inset-0 z-40 flex justify-end lg:hidden bg-[#0F172A]/40">
-            <div
-              className="flex-1"
-              onClick={() => setMobileRightOpen(false)}
-              aria-hidden="true"
-            />
-            <InspectorPanel
-              selectedCells={validSelectedCells}
-              selectedItems={selectedItems}
-              backgroundColor={project.backgroundColor}
-              gridCols={project.gridCols}
-              gridRows={project.gridRows}
-              activeCellCount={activeCellCount}
-              template={activeTemplate}
-              showThreads={project.showThreads}
-              onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
-              onUpdateItem={handleUpdateItem}
-              onUpdateSelectedItems={handleUpdateSelectedItems}
-              onMoveSelectedByDelta={handleMoveSelectedByDelta}
-              onFillSelectedCells={handleFillSelectedCells}
-              onDeleteSelectedItems={handleDeleteSelectedItems}
-              onClearSelection={handleClearSelection}
-              onCommitHistory={handleCommitHistory}
-              onDeleteItem={handleDeleteItem}
-              onChangeBackground={(color) =>
-                applyProjectChange(
-                  (prev) => ({ ...prev, backgroundColor: color }),
-                  true
-                )
-              }
-              onChangeGridSize={handleChangeGridSize}
-              onToggleThreads={() =>
-                applyProjectChange(
-                  (prev) => ({ ...prev, showThreads: !prev.showThreads }),
-                  false
-                )
-              }
-              onOpenTemplates={() => {
-                setMobileRightOpen(false);
-                setIsTemplatesOpen(true);
-              }}
-              onCloseMobile={() => setMobileRightOpen(false)}
-            />
+          {/* Main Studio Workspace + Android Bottom Bar */}
+          <div className="flex-1 flex min-h-0 relative">
+            {/* Central Canvas + Absolute Bottom-0 Android Navigation Bar */}
+            <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
+              <WorkspaceCanvas
+                project={project}
+                template={activeTemplate}
+                toolMode={toolMode}
+                activeShape={activeShape}
+                activeColor={activeColor}
+                canUndo={history.past.length > 0}
+                canRedo={history.future.length > 0}
+                selectedCells={validSelectedCells}
+                selectedItems={selectedItems}
+                onChangeToolMode={setToolMode}
+                onSelectShape={(shape) => {
+                  setActiveShape(shape);
+                  if (toolMode === 'erase') setToolMode('draw');
+                }}
+                onSelectColor={(color) => {
+                  setActiveColor(color);
+                  if (toolMode === 'erase') setToolMode('draw');
+                }}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onSetSelectedCells={setSelectedCells}
+                onToggleSelectCell={handleToggleSelectCell}
+                onClearSelection={handleClearSelection}
+                onPlaceBead={handlePlaceBead}
+                onPaintAtCell={handlePaintAtCell}
+                onEraseAtCell={handleEraseAtCell}
+                onMoveSelectedByDelta={handleMoveSelectedByDelta}
+                onFillSelectedCells={handleFillSelectedCells}
+                onDeleteSelectedItems={handleDeleteSelectedItems}
+                onUpdateItem={handleUpdateItem}
+                onCommitHistory={handleCommitHistory}
+                onDropFiles={(files) => handleImportFiles(files)}
+                onInactiveCellClick={() =>
+                  showToast('Case hors de la forme du patron de l’objet.')
+                }
+              />
+
+              <LeftLibraryPanel
+                toolMode={toolMode}
+                activeShape={activeShape}
+                activeColor={activeColor}
+                items={project.items}
+                activeCellCount={activeCellCount}
+                onChangeToolMode={setToolMode}
+                onSelectShape={(shape) => {
+                  setActiveShape(shape);
+                  if (toolMode === 'erase') setToolMode('draw');
+                }}
+                onSelectColor={(color) => {
+                  setActiveColor(color);
+                  if (toolMode === 'erase') setToolMode('draw');
+                }}
+                onClearGrid={handleClearGrid}
+                onImportClick={() => fileInputRef.current?.click()}
+                onOpenTemplates={() => setIsTemplatesOpen(true)}
+              />
+            </div>
+
+            {/* Desktop Right Inspector */}
+            <div className="hidden lg:flex h-full">
+              <InspectorPanel
+                selectedCells={validSelectedCells}
+                selectedItems={selectedItems}
+                backgroundColor={project.backgroundColor}
+                gridCols={project.gridCols}
+                gridRows={project.gridRows}
+                activeCellCount={activeCellCount}
+                template={activeTemplate}
+                showThreads={project.showThreads}
+                onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
+                onUpdateItem={handleUpdateItem}
+                onUpdateSelectedItems={handleUpdateSelectedItems}
+                onMoveSelectedByDelta={handleMoveSelectedByDelta}
+                onFillSelectedCells={handleFillSelectedCells}
+                onDeleteSelectedItems={handleDeleteSelectedItems}
+                onClearSelection={handleClearSelection}
+                onCommitHistory={handleCommitHistory}
+                onDeleteItem={handleDeleteItem}
+                onChangeBackground={(color) =>
+                  applyProjectChange(
+                    (prev) => ({ ...prev, backgroundColor: color }),
+                    true
+                  )
+                }
+                onChangeGridSize={handleChangeGridSize}
+                onToggleThreads={() =>
+                  applyProjectChange(
+                    (prev) => ({ ...prev, showThreads: !prev.showThreads }),
+                    false
+                  )
+                }
+                onOpenTemplates={() => setIsTemplatesOpen(true)}
+              />
+            </div>
+
+            {/* Mobile Right Drawer */}
+            {mobileRightOpen && (
+              <div className="fixed inset-0 z-40 flex justify-end lg:hidden bg-[#0F172A]/40">
+                <div
+                  className="flex-1"
+                  onClick={() => setMobileRightOpen(false)}
+                  aria-hidden="true"
+                />
+                <InspectorPanel
+                  selectedCells={validSelectedCells}
+                  selectedItems={selectedItems}
+                  backgroundColor={project.backgroundColor}
+                  gridCols={project.gridCols}
+                  gridRows={project.gridRows}
+                  activeCellCount={activeCellCount}
+                  template={activeTemplate}
+                  showThreads={project.showThreads}
+                  onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
+                  onUpdateItem={handleUpdateItem}
+                  onUpdateSelectedItems={handleUpdateSelectedItems}
+                  onMoveSelectedByDelta={handleMoveSelectedByDelta}
+                  onFillSelectedCells={handleFillSelectedCells}
+                  onDeleteSelectedItems={handleDeleteSelectedItems}
+                  onClearSelection={handleClearSelection}
+                  onCommitHistory={handleCommitHistory}
+                  onDeleteItem={handleDeleteItem}
+                  onChangeBackground={(color) =>
+                    applyProjectChange(
+                      (prev) => ({ ...prev, backgroundColor: color }),
+                      true
+                    )
+                  }
+                  onChangeGridSize={handleChangeGridSize}
+                  onToggleThreads={() =>
+                    applyProjectChange(
+                      (prev) => ({ ...prev, showThreads: !prev.showThreads }),
+                      false
+                    )
+                  }
+                  onOpenTemplates={() => {
+                    setMobileRightOpen(false);
+                    setIsTemplatesOpen(true);
+                  }}
+                  onCloseMobile={() => setMobileRightOpen(false)}
+                />
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* Modals */}
       <TemplateLibraryModal
         isOpen={isTemplatesOpen}
-        activeTemplateId={project.templateId}
+        activeTemplateId={screen === 'editor' ? project.templateId : ''}
         savedPatterns={savedPatterns}
         onSelectTemplate={handleSelectTemplate}
         onLoadSavedPattern={handleLoadSavedPattern}

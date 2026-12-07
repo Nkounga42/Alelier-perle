@@ -1,5 +1,19 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Maximize2, RotateCcw, Sparkles, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Eraser,
+  Maximize2,
+  MousePointer2,
+  PaintBucket,
+  Paintbrush,
+  Redo2,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   BeadItem,
   BeadToolMode,
@@ -7,29 +21,44 @@ import {
   ImageColorAdjustments,
   PatronTemplate,
   ProjectState,
+  ShapeKind,
 } from '../types/studio';
 import {
   areAdjustmentsDefault,
   buildColorFilterString,
   cellCoordKey,
+  clampFloatingPalettePosition,
   DEFAULT_IMAGE_ADJUSTMENTS,
   findItemAtCell,
   getCellsInSelectionRect,
   getShapeSvgPath,
   isPatronCellActive,
   mergeCellSelections,
+  SHAPE_CATALOG,
+  TOOL_SHORTCUTS,
 } from '../utils/patternEngine';
+import { BeadColorPalette } from './BeadColorPalette';
 
 interface WorkspaceCanvasProps {
   project: ProjectState;
   template: PatronTemplate;
   toolMode: BeadToolMode;
+  activeShape: ShapeKind;
+  activeColor: string;
+  canUndo: boolean;
+  canRedo: boolean;
   selectedCells: GridCellCoord[];
   selectedItems: BeadItem[];
+  onChangeToolMode: (mode: BeadToolMode) => void;
+  onSelectShape: (shape: ShapeKind) => void;
+  onSelectColor: (color: string) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onSetSelectedCells: (cells: GridCellCoord[]) => void;
   onToggleSelectCell: (cell: GridCellCoord) => void;
   onClearSelection: () => void;
   onPlaceBead: (col: number, row: number, silentIfBlocked?: boolean) => void;
+  onPaintAtCell: (col: number, row: number) => void;
   onEraseAtCell: (col: number, row: number) => void;
   onMoveSelectedByDelta: (dCol: number, dRow: number, silentIfBlocked?: boolean) => boolean;
   onFillSelectedCells: () => void;
@@ -41,10 +70,17 @@ interface WorkspaceCanvasProps {
 }
 
 const CELL_SIZE = 100;
+const PALETTE_WIDTH = 264;
+const PALETTE_HEIGHT = 430;
 
 type CanvasGesture =
   | {
       mode: 'draw';
+      lastCol: number;
+      lastRow: number;
+    }
+  | {
+      mode: 'paint';
       lastCol: number;
       lastRow: number;
     }
@@ -74,12 +110,22 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   project,
   template,
   toolMode,
+  activeShape,
+  activeColor,
+  canUndo,
+  canRedo,
   selectedCells,
   selectedItems,
+  onChangeToolMode,
+  onSelectShape,
+  onSelectColor,
+  onUndo,
+  onRedo,
   onSetSelectedCells,
   onToggleSelectCell,
   onClearSelection,
   onPlaceBead,
+  onPaintAtCell,
   onEraseAtCell,
   onMoveSelectedByDelta,
   onFillSelectedCells,
@@ -97,9 +143,53 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     minRow: number;
     maxRow: number;
   } | null>(null);
+  const [contextPalette, setContextPalette] = useState<{
+    x: number;
+    y: number;
+    cell: GridCellCoord | null;
+  } | null>(null);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const paletteRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<CanvasGesture | null>(null);
+
+  useEffect(() => {
+    if (!contextPalette) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextPalette(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contextPalette]);
+
+  useEffect(() => {
+    const el = paletteRef.current;
+    if (!contextPalette || !el || typeof window === 'undefined') return;
+    const adjustPosition = () => {
+      const rect = el.getBoundingClientRect();
+      const clamped = clampFloatingPalettePosition(
+        contextPalette.x,
+        contextPalette.y,
+        rect.width || PALETTE_WIDTH,
+        rect.height || PALETTE_HEIGHT,
+        window.innerWidth,
+        window.innerHeight,
+        12
+      );
+      if (clamped.x !== contextPalette.x || clamped.y !== contextPalette.y) {
+        setContextPalette((prev) =>
+          prev ? { ...prev, x: clamped.x, y: clamped.y } : prev
+        );
+      }
+    };
+    adjustPosition();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(adjustPosition);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [contextPalette]);
 
   const selectedCellKeySet = useMemo(
     () => new Set(selectedCells.map(cellCoordKey)),
@@ -221,6 +311,16 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       return;
     }
 
+    if (toolMode === 'paint') {
+      onPaintAtCell(cell.col, cell.row);
+      gestureRef.current = {
+        mode: 'paint',
+        lastCol: cell.col,
+        lastRow: cell.row,
+      };
+      return;
+    }
+
     if (toolMode === 'erase') {
       if (hitItem) {
         onEraseAtCell(cell.col, cell.row);
@@ -235,7 +335,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
 
     // Multi-cell select & drag-move mode
     const isCellSelected = selectedCellKeySet.has(cellCoordKey(cell));
-    const isAdditive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const isAdditive = (e.ctrlKey && e.shiftKey) || e.shiftKey || e.ctrlKey || e.metaKey;
 
     if (isCellSelected && hitItem && !isAdditive) {
       gestureRef.current = {
@@ -269,6 +369,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       gesture.lastCol = cell.col;
       gesture.lastRow = cell.row;
       onPlaceBead(cell.col, cell.row, true);
+    } else if (gesture.mode === 'paint') {
+      if (cell.col === gesture.lastCol && cell.row === gesture.lastRow) return;
+      gesture.lastCol = cell.col;
+      gesture.lastRow = cell.row;
+      onPaintAtCell(cell.col, cell.row);
     } else if (gesture.mode === 'erase') {
       if (cell.col === gesture.lastCol && cell.row === gesture.lastRow) return;
       gesture.lastCol = cell.col;
@@ -312,12 +417,17 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     }
     gestureRef.current = null;
 
+    if (gesture.mode === 'paint') {
+      onCommitHistory();
+      return;
+    }
+
     if (gesture.mode === 'select-move') {
       if (gesture.moved) {
         onCommitHistory();
       } else {
-        // Plain click on an already-selected bead cell toggles it off
-        onToggleSelectCell({ col: gesture.lastCol, row: gesture.lastRow });
+        // Plain click without modifier deselects multi-selection and keeps only this 1 cell
+        onSetSelectedCells([{ col: gesture.lastCol, row: gesture.lastRow }]);
       }
       return;
     }
@@ -347,7 +457,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
           project.gridRows
         );
         if (active) {
-          onToggleSelectCell(clickedCell);
+          if (gesture.additive) {
+            onToggleSelectCell(clickedCell);
+          } else {
+            onSetSelectedCells([clickedCell]);
+          }
         } else if (!gesture.additive) {
           onClearSelection();
         }
@@ -387,15 +501,48 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   const aspect = project.gridCols / Math.max(1, project.gridRows);
   const artboardWidthCss = `min(560px, 74vw, calc(500px * ${aspect.toFixed(3)}))`;
   const cursorClass =
-    toolMode === 'draw'
+    toolMode === 'draw' || toolMode === 'paint'
       ? 'cursor-crosshair'
       : toolMode === 'erase'
       ? 'cursor-cell'
       : 'cursor-pointer';
 
+  const openPaletteAtClientPoint = (clientX: number, clientY: number) => {
+    const cell = getCellFromClientPoint(clientX, clientY);
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
+    const coords = clampFloatingPalettePosition(
+      clientX,
+      clientY,
+      PALETTE_WIDTH,
+      PALETTE_HEIGHT,
+      viewportW,
+      viewportH,
+      12
+    );
+    setContextPalette({ ...coords, cell });
+  };
+
+  const contextCellItem = contextPalette?.cell
+    ? findItemAtCell(project.items, contextPalette.cell.col, contextPalette.cell.row)
+    : null;
+  const isContextCellActive = contextPalette?.cell
+    ? isPatronCellActive(
+        template.maskKey,
+        contextPalette.cell.col,
+        contextPalette.cell.row,
+        project.gridCols,
+        project.gridRows
+      )
+    : false;
+
   return (
     <main
       aria-label="Zone de travail centrale"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openPaletteAtClientPoint(e.clientX, e.clientY);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragOver(true);
@@ -415,7 +562,8 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         <div
           role="region"
           aria-label="Ajustement rapide des couleurs de l'image"
-          className="mx-4 mt-3 px-4 py-2.5 bg-white border border-[#E2E5EB] rounded-lg shadow-xs space-y-2 z-10 shrink-0"
+          onContextMenu={(e) => e.stopPropagation()}
+          className="mx-4 mt-3 px-4 py-2.5 bg-white rounded-xl shadow-sm space-y-2 z-10 shrink-0"
         >
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#14181F] whitespace-nowrap">
@@ -425,7 +573,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
               type="button"
               onClick={handleResetImageColors}
               disabled={areAdjustmentsDefault(singleSelectedItem.imageAdjustments)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] text-[11px] font-medium text-[#334155] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F6F8] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] text-[11px] font-medium text-[#334155] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
               <span>Réinitialiser</span>
@@ -478,7 +626,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       )}
 
       {/* Centered Canvas Viewport */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
+      <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8 pb-24 sm:pb-24">
         <div
           className="relative transition-transform duration-150 ease-out"
           style={{
@@ -555,7 +703,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
               {/* Main Perlage Artboard */}
               <div
                 data-testid="pattern-workspace"
-                className="bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.08)] border border-[#D5DAE3] overflow-hidden"
+                className="bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.09)] overflow-hidden"
                 style={{
                   width: artboardWidthCss,
                   aspectRatio: `${project.gridCols} / ${project.gridRows}`,
@@ -795,7 +943,8 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       {selectedCells.length > 0 && (
         <div
           data-testid="selection-bar"
-          className="absolute bottom-16 left-3 sm:bottom-4 sm:left-4 flex flex-wrap items-center gap-1.5 bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5 shadow-sm z-10 max-w-[calc(100%-24px)] sm:max-w-[calc(100%-190px)]"
+          onContextMenu={(e) => e.stopPropagation()}
+          className="absolute bottom-16 left-3 sm:bottom-4 sm:left-4 flex flex-wrap items-center gap-1.5 bg-white rounded-xl px-2.5 py-1.5 shadow-md ring-2 ring-[#1D4ED8]/20 z-10 max-w-[calc(100%-24px)] sm:max-w-[calc(100%-190px)]"
         >
           <span className="font-mono-num text-xs font-semibold text-[#1D4ED8] whitespace-nowrap pr-1">
             {selectedCells.length} case{selectedCells.length > 1 ? 's' : ''}
@@ -833,7 +982,10 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
       )}
 
       {/* Bottom Right Floating Zoom Controls */}
-      <div className="absolute bottom-4 right-4 flex items-center gap-1 bg-white border border-[#E2E5EB] rounded-lg p-1 shadow-xs">
+      <div
+        onContextMenu={(e) => e.stopPropagation()}
+        className="absolute bottom-20 right-3 lg:bottom-4 lg:right-4 flex items-center gap-1 bg-white rounded-xl p-1 shadow-md"
+      >
         <button
           type="button"
           onClick={() => setZoom((z) => Math.max(50, z - 15))}
@@ -864,10 +1016,298 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         </button>
       </div>
 
+      {/* Right-Click Floating Tool Palette */}
+      {contextPalette && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={(e) => {
+              e.stopPropagation();
+              setContextPalette(null);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openPaletteAtClientPoint(e.clientX, e.clientY);
+            }}
+            aria-hidden="true"
+          />
+          <div
+            ref={paletteRef}
+            role="dialog"
+            aria-label="Palette d’outils"
+            data-testid="canvas-context-palette"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            style={{
+              left: `${contextPalette.x}px`,
+              top: `${contextPalette.y}px`,
+              width: `${PALETTE_WIDTH}px`,
+            }}
+            className="fixed z-50 bg-white rounded-2xl shadow-2xl p-3.5 space-y-3 select-none max-h-[calc(100vh-24px)] overflow-y-auto"
+          >
+            {/* Header + Quick Undo/Redo */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-xs font-semibold text-[#14181F]">
+                Palette d’outils
+              </span>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUndo();
+                    setContextPalette(null);
+                  }}
+                  disabled={!canUndo}
+                  aria-label="Annuler"
+                  title="Annuler"
+                  className="p-1.5 rounded-md text-[#475569] hover:bg-[#F5F6F8] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                >
+                  <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRedo();
+                    setContextPalette(null);
+                  }}
+                  disabled={!canRedo}
+                  aria-label="Rétablir"
+                  title="Rétablir"
+                  className="p-1.5 rounded-md text-[#475569] hover:bg-[#F5F6F8] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                >
+                  <Redo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContextPalette(null)}
+                  aria-label="Fermer la palette"
+                  className="p-1.5 rounded-md text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F] transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* Tool Modes */}
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#F5F6F8] rounded-xl">
+              <button
+                type="button"
+                data-testid="palette-tool-draw"
+                title={`Poser (${TOOL_SHORTCUTS.draw})`}
+                onClick={() => {
+                  onChangeToolMode('draw');
+                  setContextPalette(null);
+                }}
+                aria-pressed={toolMode === 'draw'}
+                className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
+                  toolMode === 'draw'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Paintbrush className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Poser</span>
+                </span>
+                <kbd
+                  aria-hidden="true"
+                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                    toolMode === 'draw'
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                  }`}
+                >
+                  {TOOL_SHORTCUTS.draw}
+                </kbd>
+              </button>
+              <button
+                type="button"
+                data-testid="palette-tool-paint"
+                title={`Peindre (${TOOL_SHORTCUTS.paint})`}
+                onClick={() => {
+                  onChangeToolMode('paint');
+                  setContextPalette(null);
+                }}
+                aria-pressed={toolMode === 'paint'}
+                className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
+                  toolMode === 'paint'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <PaintBucket className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Peindre</span>
+                </span>
+                <kbd
+                  aria-hidden="true"
+                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                    toolMode === 'paint'
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                  }`}
+                >
+                  {TOOL_SHORTCUTS.paint}
+                </kbd>
+              </button>
+              <button
+                type="button"
+                data-testid="palette-tool-select"
+                title={`Sélection (${TOOL_SHORTCUTS.select})`}
+                onClick={() => {
+                  onChangeToolMode('select');
+                  setContextPalette(null);
+                }}
+                aria-pressed={toolMode === 'select'}
+                className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
+                  toolMode === 'select'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <MousePointer2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sélection</span>
+                </span>
+                <kbd
+                  aria-hidden="true"
+                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                    toolMode === 'select'
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                  }`}
+                >
+                  {TOOL_SHORTCUTS.select}
+                </kbd>
+              </button>
+              <button
+                type="button"
+                data-testid="palette-tool-erase"
+                title={`Gomme (${TOOL_SHORTCUTS.erase})`}
+                onClick={() => {
+                  onChangeToolMode('erase');
+                  setContextPalette(null);
+                }}
+                aria-pressed={toolMode === 'erase'}
+                className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
+                  toolMode === 'erase'
+                    ? 'bg-white text-[#DC2626] shadow-xs'
+                    : 'text-[#475569] hover:text-[#14181F]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Eraser className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Gomme</span>
+                </span>
+                <kbd
+                  aria-hidden="true"
+                  className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                    toolMode === 'erase'
+                      ? 'bg-[#FEF2F2] text-[#DC2626]'
+                      : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                  }`}
+                >
+                  {TOOL_SHORTCUTS.erase}
+                </kbd>
+              </button>
+            </div>
+
+            {/* Bead Shapes */}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-[#64748B]">Formes</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {SHAPE_CATALOG.map((shapeDef) => {
+                  const isActive = activeShape === shapeDef.id;
+                  return (
+                    <button
+                      key={shapeDef.id}
+                      type="button"
+                      title={shapeDef.label}
+                      aria-label={shapeDef.label}
+                      data-testid={`palette-shape-${shapeDef.id}`}
+                      onClick={() => {
+                        onSelectShape(shapeDef.id);
+                        setContextPalette(null);
+                      }}
+                      className={`flex items-center justify-center p-2 rounded-lg transition-all ${
+                        isActive
+                          ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8]/35'
+                          : 'bg-[#F5F6F8] hover:bg-[#EFF6FF]/60'
+                      }`}
+                    >
+                      <svg width="16" height="16" viewBox="-14 -14 28 28" aria-hidden="true">
+                        <path
+                          d={getShapeSvgPath(shapeDef.id, 20)}
+                          fill={isActive ? activeColor : '#334155'}
+                          stroke="rgba(15,23,42,0.2)"
+                          strokeWidth="1.2"
+                        />
+                      </svg>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Color Palette */}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-[#64748B]">Couleurs</span>
+              <BeadColorPalette
+                color={activeColor}
+                onChange={(hex) => onSelectColor(hex)}
+                onAfterSwatchPick={() => setContextPalette(null)}
+                compact
+                ariaLabelPrefix="Couleur"
+              />
+            </div>
+
+            {/* Contextual Cell Action */}
+            {contextPalette.cell && isContextCellActive && (
+              <div className="pt-0.5">
+                {contextCellItem ? (
+                  <button
+                    type="button"
+                    data-testid="palette-erase-cell"
+                    onClick={() => {
+                      if (contextPalette.cell) {
+                        onEraseAtCell(contextPalette.cell.col, contextPalette.cell.row);
+                      }
+                      setContextPalette(null);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-medium text-[#DC2626] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Supprimer cette perle</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="palette-place-cell"
+                    onClick={() => {
+                      if (contextPalette.cell) {
+                        onPlaceBead(contextPalette.cell.col, contextPalette.cell.row, false);
+                      }
+                      setContextPalette(null);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-medium text-[#1D4ED8] transition-colors"
+                  >
+                    <Paintbrush className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Poser ici</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
       {/* Drag & Drop File Overlay */}
       {isDragOver && (
-        <div className="absolute inset-0 bg-[#1D4ED8]/10 border-2 border-dashed border-[#1D4ED8] flex items-center justify-center z-30 pointer-events-none">
-          <div className="bg-white px-6 py-4 rounded-xl shadow-md border border-[#E2E5EB] text-center">
+        <div className="absolute inset-0 bg-[#1D4ED8]/10 flex items-center justify-center z-30 pointer-events-none">
+          <div className="bg-white px-6 py-4 rounded-2xl shadow-xl text-center">
             <p className="font-display text-sm font-semibold text-[#14181F]">
               Déposez votre image ici
             </p>

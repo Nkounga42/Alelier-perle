@@ -19,11 +19,11 @@ import {
 import {
   areAdjustmentsDefault,
   BACKGROUND_SWATCHES,
-  CURATED_BEAD_PALETTE,
   DEFAULT_IMAGE_ADJUSTMENTS,
   getShapeSvgPath,
   SHAPE_CATALOG,
 } from '../utils/patternEngine';
+import { BeadColorPalette } from './BeadColorPalette';
 
 interface InspectorPanelProps {
   selectedCells: GridCellCoord[];
@@ -139,11 +139,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   return (
     <aside
       aria-label="Panneau de réglages"
-      className="w-80 bg-white border-l border-[#E2E5EB] flex flex-col h-full shrink-0"
+      className="w-80 bg-white shadow-[-1px_0_6px_rgba(15,23,42,0.04)] z-10 flex flex-col h-full shrink-0"
     >
       {/* Mobile Header */}
       {onCloseMobile && (
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#E2E5EB] lg:hidden">
+        <div className="flex items-center justify-between px-4 py-3 lg:hidden">
           <span className="font-display text-sm font-semibold text-[#14181F]">Réglages</span>
           <button
             type="button"
@@ -160,7 +160,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {selectedItem ? (
           <>
             {/* Selected Item Header */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E5EB]">
+            <div className="flex items-center justify-between gap-2 pb-1">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#64748B]">
                   {selectedItem.kind === 'image' ? 'Image sélectionnée' : 'Perle sélectionnée'}
@@ -297,7 +297,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             {/* Shape + Color OR Color Adjustments for Imported Images */}
             {selectedItem.kind === 'shape' ? (
-              <section className="space-y-4 pt-3 border-t border-[#E2E5EB]">
+              <section className="space-y-4 pt-2">
                 <div className="space-y-2">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Forme de la perle
@@ -318,10 +318,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               true
                             )
                           }
-                          className={`flex items-center justify-center p-2 rounded-md border transition-colors ${
+                          className={`flex items-center justify-center p-2 rounded-md transition-all ${
                             active
-                              ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                              : 'border-[#E2E5EB] bg-white hover:bg-[#F8FAFC]'
+                              ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8]/35'
+                              : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60'
                           }`}
                         >
                           <svg width="18" height="18" viewBox="-14 -14 28 28" aria-hidden="true">
@@ -339,60 +339,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
 
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-xs font-semibold text-[#14181F]">
-                      Couleur de la perle
-                    </h3>
-                    <span className="font-mono-num text-[11px] text-[#64748B] uppercase">
-                      {selectedItem.color}
-                    </span>
-                  </div>
+                  <h3 className="font-display text-xs font-semibold text-[#14181F]">
+                    Couleur de la perle
+                  </h3>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {CURATED_BEAD_PALETTE.map((hex) => {
-                      const active = selectedItem.color.toLowerCase() === hex.toLowerCase();
-                      return (
-                        <button
-                          key={hex}
-                          type="button"
-                          aria-label={`Choisir la couleur ${hex}`}
-                          onClick={() =>
-                            onUpdateItem(selectedItem.id, { color: hex }, true)
-                          }
-                          className={`w-6 h-6 rounded-full border transition-transform ${
-                            active
-                              ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/25 scale-110'
-                              : 'border-[#CBD5E1] hover:scale-105'
-                          }`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      );
-                    })}
-
-                    <label
-                      className="inline-flex items-center gap-1.5 px-2.5 h-6 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-[11px] font-medium text-[#334155]"
-                      title="Sélecteur de couleur libre"
-                    >
-                      <input
-                        type="color"
-                        value={selectedItem.color}
-                        onChange={(e) =>
-                          onUpdateItem(selectedItem.id, { color: e.target.value }, false)
-                        }
-                        onBlur={onCommitHistory}
-                        className="sr-only"
-                      />
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/15"
-                        style={{ backgroundColor: selectedItem.color }}
-                      />
-                      <span>Autre</span>
-                    </label>
-                  </div>
+                  <BeadColorPalette
+                    color={selectedItem.color}
+                    onChange={(hex, commit = false) =>
+                      onUpdateItem(selectedItem.id, { color: hex }, commit)
+                    }
+                    onCommit={onCommitHistory}
+                    ariaLabelPrefix="Choisir la couleur"
+                  />
                 </div>
               </section>
             ) : (
-              <section className="space-y-3.5 pt-2 border-t border-[#E2E5EB]">
+              <section className="space-y-3.5 pt-2">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Ajustement des couleurs
@@ -457,7 +419,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         ) : isMultiMode ? (
           <>
             {/* Multi-Cell Selection Header */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E5EB]">
+            <div className="flex items-center justify-between gap-2 pb-1">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#1D4ED8]">
                   Sélection multiple
@@ -521,7 +483,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       type="button"
                       onClick={() => handleNudge(-1, 0)}
                       aria-label="Déplacer d'une case vers la gauche"
-                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                      className="flex items-center justify-center py-2 rounded-md bg-[#F5F6F8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
                     >
                       <ArrowLeft className="w-4 h-4" />
                     </button>
@@ -529,7 +491,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       type="button"
                       onClick={() => handleNudge(0, -1)}
                       aria-label="Déplacer d'une case vers le haut"
-                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                      className="flex items-center justify-center py-2 rounded-md bg-[#F5F6F8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
                     >
                       <ArrowUp className="w-4 h-4" />
                     </button>
@@ -537,7 +499,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       type="button"
                       onClick={() => handleNudge(0, 1)}
                       aria-label="Déplacer d'une case vers le bas"
-                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                      className="flex items-center justify-center py-2 rounded-md bg-[#F5F6F8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
                     >
                       <ArrowDown className="w-4 h-4" />
                     </button>
@@ -545,7 +507,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       type="button"
                       onClick={() => handleNudge(1, 0)}
                       aria-label="Déplacer d'une case vers la droite"
-                      className="flex items-center justify-center py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
+                      className="flex items-center justify-center py-2 rounded-md bg-[#F5F6F8] hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] transition-colors"
                     >
                       <ArrowRight className="w-4 h-4" />
                     </button>
@@ -554,7 +516,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                 {/* Batch Shape & Color */}
                 {firstSelectedShapeItem && (
-                  <section className="space-y-4 pt-3 border-t border-[#E2E5EB]">
+                  <section className="space-y-4 pt-2">
                     <div className="space-y-2">
                       <h3 className="font-display text-xs font-semibold text-[#14181F]">
                         Forme des perles sélectionnées
@@ -576,10 +538,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   true
                                 )
                               }
-                              className={`flex items-center justify-center p-2 rounded-md border transition-colors ${
+                              className={`flex items-center justify-center p-2 rounded-md transition-all ${
                                 allSame
-                                  ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                                  : 'border-[#E2E5EB] bg-white hover:bg-[#F8FAFC]'
+                                  ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8]/35'
+                                  : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60'
                               }`}
                             >
                               <svg width="18" height="18" viewBox="-14 -14 28 28" aria-hidden="true">
@@ -600,52 +562,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       <h3 className="font-display text-xs font-semibold text-[#14181F]">
                         Couleur des perles sélectionnées
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {CURATED_BEAD_PALETTE.map((hex) => {
-                          const allSame = selectedItems
-                            .filter((i) => i.kind === 'shape')
-                            .every((i) => i.color.toLowerCase() === hex.toLowerCase());
-                          return (
-                            <button
-                              key={hex}
-                              type="button"
-                              aria-label={`Appliquer la couleur ${hex} à la sélection`}
-                              onClick={() => onUpdateSelectedItems({ color: hex }, true)}
-                              className={`w-6 h-6 rounded-full border transition-transform ${
-                                allSame
-                                  ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/25 scale-110'
-                                  : 'border-[#CBD5E1] hover:scale-105'
-                              }`}
-                              style={{ backgroundColor: hex }}
-                            />
-                          );
-                        })}
-                        <label
-                          className="inline-flex items-center gap-1.5 px-2.5 h-6 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-[11px] font-medium text-[#334155]"
-                          title="Sélecteur de couleur libre"
-                        >
-                          <input
-                            type="color"
-                            value={firstSelectedShapeItem.color}
-                            onChange={(e) =>
-                              onUpdateSelectedItems({ color: e.target.value }, false)
-                            }
-                            onBlur={onCommitHistory}
-                            className="sr-only"
-                          />
-                          <span
-                            className="w-3 h-3 rounded-full border border-black/15"
-                            style={{ backgroundColor: firstSelectedShapeItem.color }}
-                          />
-                          <span>Autre</span>
-                        </label>
-                      </div>
+                      <BeadColorPalette
+                        color={firstSelectedShapeItem.color}
+                        onChange={(hex, commit = false) =>
+                          onUpdateSelectedItems({ color: hex }, commit)
+                        }
+                        onCommit={onCommitHistory}
+                        ariaLabelPrefix="Appliquer la couleur"
+                      />
                     </div>
                   </section>
                 )}
 
                 {/* Batch Scale, Rotation & Opacity */}
-                <section className="space-y-3.5 pt-3 border-t border-[#E2E5EB]">
+                <section className="space-y-3.5 pt-2">
                   <h3 className="font-display text-xs font-semibold text-[#14181F]">
                     Réglages groupés
                   </h3>
@@ -690,13 +620,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             )}
           </>
         ) : (
-          <div className="py-4 px-3 rounded-lg border border-[#E2E5EB] bg-[#F8FAFC] text-xs text-[#475569] leading-relaxed">
+          <div className="py-4 px-3 rounded-lg bg-[#F5F6F8] text-xs text-[#475569] leading-relaxed">
             Cliquez sur une case active du patron pour poser une perle, ou passez en mode « Sélection » pour sélectionner une ou plusieurs cases (clic ou glisser-déposer).
           </div>
         )}
 
         {/* Canvas Grid & Object Mask Settings */}
-        <section className="space-y-3.5 pt-4 border-t border-[#E2E5EB]">
+        <section className="space-y-3.5 pt-2">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-xs font-semibold text-[#14181F]">
               Grille et forme de l’objet
@@ -710,7 +640,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </button>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E5EB] space-y-1">
+          <div className="p-2.5 rounded-lg bg-[#F5F6F8] space-y-1">
             <div className="text-xs font-medium text-[#14181F]">{template.name}</div>
             <div className="text-[11px] text-[#64748B] font-mono-num">
               {gridCols} col. × {gridRows} lig. · {activeCellCount} cases · Perles {template.beadSizeMm} mm
@@ -740,40 +670,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           />
 
           <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-[#334155]">Fond des cases</span>
-              <span className="font-mono-num text-[11px] text-[#64748B] uppercase">
-                {backgroundColor}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {BACKGROUND_SWATCHES.map((hex) => {
-                const active = backgroundColor.toLowerCase() === hex.toLowerCase();
-                return (
-                  <button
-                    key={hex}
-                    type="button"
-                    aria-label={`Fond ${hex}`}
-                    onClick={() => onChangeBackground(hex)}
-                    className={`w-6 h-6 rounded-md border transition-transform ${
-                      active
-                        ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/25 scale-105'
-                        : 'border-[#CBD5E1] hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                );
-              })}
-              <label className="inline-flex items-center gap-1 px-2 h-6 rounded-md border border-[#E2E5EB] bg-white hover:bg-[#F8FAFC] cursor-pointer text-[11px] text-[#334155]">
-                <input
-                  type="color"
-                  value={backgroundColor}
-                  onChange={(e) => onChangeBackground(e.target.value)}
-                  className="sr-only"
-                />
-                <span>Libre</span>
-              </label>
-            </div>
+            <span className="block text-xs text-[#334155]">Fond des cases</span>
+            <BeadColorPalette
+              color={backgroundColor}
+              swatches={BACKGROUND_SWATCHES}
+              onChange={(hex) => onChangeBackground(hex)}
+              squareSwatches
+              ariaLabelPrefix="Fond"
+            />
           </div>
 
           <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">

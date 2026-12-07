@@ -1,25 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eraser,
   ImagePlus,
   ListChecks,
   MousePointer2,
+  PaintBucket,
   Paintbrush,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
   BeadItem,
   BeadToolMode,
-  RepeatMode,
   ShapeKind,
 } from '../types/studio';
 import {
-  CURATED_BEAD_PALETTE,
   getShapeSvgPath,
   SHAPE_CATALOG,
   summarizeBeadInventory,
+  TOOL_SHORTCUTS,
 } from '../utils/patternEngine';
+import { BeadColorPalette } from './BeadColorPalette';
+
+type BottomSheetTab = 'tools' | 'shapes' | 'colors' | 'inventory';
 
 interface LeftLibraryPanelProps {
   toolMode: BeadToolMode;
@@ -30,12 +32,17 @@ interface LeftLibraryPanelProps {
   onChangeToolMode: (mode: BeadToolMode) => void;
   onSelectShape: (shape: ShapeKind) => void;
   onSelectColor: (color: string) => void;
-  onFillEmptyMotif: (mode: RepeatMode) => void;
   onClearGrid: () => void;
   onImportClick: () => void;
   onOpenTemplates: () => void;
-  onCloseMobile?: () => void;
 }
+
+const SHEET_TITLES: Record<BottomSheetTab, string> = {
+  tools: 'Outil actif',
+  shapes: 'Formes de perles',
+  colors: 'Couleur de perle',
+  inventory: 'Inventaire des perles',
+};
 
 export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   toolMode,
@@ -46,369 +53,517 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   onChangeToolMode,
   onSelectShape,
   onSelectColor,
-  onFillEmptyMotif,
   onClearGrid,
   onImportClick,
   onOpenTemplates,
-  onCloseMobile,
 }) => {
-  const [activeTab, setActiveTab] = useState<'beads' | 'inventory'>('beads');
+  const [openSheet, setOpenSheet] = useState<BottomSheetTab | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
   const inventory = summarizeBeadInventory(items);
+
+  useEffect(() => {
+    if (!openSheet) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const el = containerRef.current;
+      if (el && !el.contains(e.target as Node)) {
+        setOpenSheet(null);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenSheet(null);
+      }
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openSheet]);
+
+  const toggleSheet = (tab: BottomSheetTab) => {
+    setOpenSheet((prev) => (prev === tab ? null : tab));
+  };
+
+  const renderActiveToolIcon = () => {
+    switch (toolMode) {
+      case 'paint':
+        return <PaintBucket className="w-4 h-4" aria-hidden="true" />;
+      case 'select':
+        return <MousePointer2 className="w-4 h-4" aria-hidden="true" />;
+      case 'erase':
+        return <Eraser className="w-4 h-4" aria-hidden="true" />;
+      case 'draw':
+      default:
+        return <Paintbrush className="w-4 h-4" aria-hidden="true" />;
+    }
+  };
 
   return (
     <aside
+      ref={containerRef}
       aria-label="Outils de perlage et inventaire"
-      className="w-72 bg-white border-r border-[#E2E5EB] flex flex-col h-full shrink-0 select-none"
+      data-testid="android-bottom-nav"
+      className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 w-full sm:w-[min(560px,calc(100%-24px))] pointer-events-none flex flex-col items-center select-none"
     >
-      {/* Mobile Header */}
-      {onCloseMobile && (
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#E2E5EB] lg:hidden">
-          <span className="font-display text-sm font-semibold text-[#14181F]">
-            Perles & Outils
-          </span>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Fermer le panneau gauche"
-            className="p-1.5 rounded-md text-[#64748B] hover:bg-[#F5F6F8]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {/* Floating Android Bottom Sheet above Navigation Bar */}
+      {openSheet && (
+        <div
+          role="region"
+          aria-label={SHEET_TITLES[openSheet]}
+          data-testid={`bottom-sheet-${openSheet}`}
+          className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[340px] max-h-[calc(100vh-156px)] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden"
+        >
+          {/* Android Sheet Drag Pill */}
+          <div className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 shrink-0" aria-hidden="true" />
+
+          <div className="flex items-center justify-between px-4 pt-2 pb-1.5 shrink-0">
+            <h2 className="font-display text-xs font-semibold text-[#14181F]">
+              {openSheet === 'inventory'
+                ? `${SHEET_TITLES.inventory} (${items.length})`
+                : SHEET_TITLES[openSheet]}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setOpenSheet(null)}
+              aria-label="Fermer le panneau d'outils"
+              className="p-1 rounded-md text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F] transition-colors"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="px-4 pb-4 pt-1 overflow-y-auto space-y-4">
+            {openSheet === 'tools' && (
+              <section aria-labelledby="tool-mode-heading" className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span id="tool-mode-heading" className="text-[11px] text-[#64748B]">
+                    Mode de travail
+                  </span>
+                  <span className="text-[11px] text-[#64748B]">Sans superposition</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F7] rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => onChangeToolMode('draw')}
+                    aria-pressed={toolMode === 'draw'}
+                    title={`Poser (${TOOL_SHORTCUTS.draw})`}
+                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                      toolMode === 'draw'
+                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        : 'text-[#475569] hover:text-[#14181F]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <Paintbrush className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Poser</span>
+                    </span>
+                    <kbd
+                      aria-hidden="true"
+                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                        toolMode === 'draw'
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                      }`}
+                    >
+                      {TOOL_SHORTCUTS.draw}
+                    </kbd>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeToolMode('paint')}
+                    aria-pressed={toolMode === 'paint'}
+                    title={`Peindre (${TOOL_SHORTCUTS.paint})`}
+                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                      toolMode === 'paint'
+                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        : 'text-[#475569] hover:text-[#14181F]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <PaintBucket className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Peindre</span>
+                    </span>
+                    <kbd
+                      aria-hidden="true"
+                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                        toolMode === 'paint'
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                      }`}
+                    >
+                      {TOOL_SHORTCUTS.paint}
+                    </kbd>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeToolMode('select')}
+                    aria-pressed={toolMode === 'select'}
+                    title={`Sélection (${TOOL_SHORTCUTS.select})`}
+                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                      toolMode === 'select'
+                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        : 'text-[#475569] hover:text-[#14181F]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <MousePointer2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Sélection</span>
+                    </span>
+                    <kbd
+                      aria-hidden="true"
+                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                        toolMode === 'select'
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                      }`}
+                    >
+                      {TOOL_SHORTCUTS.select}
+                    </kbd>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeToolMode('erase')}
+                    aria-pressed={toolMode === 'erase'}
+                    title={`Gomme (${TOOL_SHORTCUTS.erase})`}
+                    className={`inline-flex items-center justify-between gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                      toolMode === 'erase'
+                        ? 'bg-white text-[#DC2626] shadow-xs'
+                        : 'text-[#475569] hover:text-[#14181F]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <Eraser className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Gomme</span>
+                    </span>
+                    <kbd
+                      aria-hidden="true"
+                      className={`px-1 py-0.5 rounded text-[10px] font-mono-num leading-none ${
+                        toolMode === 'erase'
+                          ? 'bg-[#FEF2F2] text-[#DC2626]'
+                          : 'bg-[#E2E8F0]/75 text-[#64748B]'
+                      }`}
+                    >
+                      {TOOL_SHORTCUTS.erase}
+                    </kbd>
+                  </button>
+                </div>
+
+                {toolMode === 'paint' && (
+                  <p className="text-[11px] text-[#475569] leading-snug">
+                    Cliquez ou glissez sur les perles posées pour changer leur couleur.
+                  </p>
+                )}
+
+                {toolMode === 'select' && (
+                  <p className="text-[11px] text-[#475569] leading-snug">
+                    Glissez pour une zone, cliquez pour 1 case (Ctrl+Maj pour ajouter).
+                  </p>
+                )}
+              </section>
+            )}
+
+            {openSheet === 'shapes' && (
+              <section aria-labelledby="shapes-heading" className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span id="shapes-heading" className="text-[11px] text-[#64748B]">
+                    Choisir une perle
+                  </span>
+                  <span className="text-[11px] text-[#64748B]">1 par case</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {SHAPE_CATALOG.map((shapeDef) => {
+                    const isActive = activeShape === shapeDef.id;
+                    return (
+                      <button
+                        key={shapeDef.id}
+                        type="button"
+                        onClick={() => onSelectShape(shapeDef.id)}
+                        aria-pressed={isActive}
+                        className={`group flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg transition-all focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                          isActive
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
+                            : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60'
+                        }`}
+                      >
+                        <svg
+                          width="24"
+                          height="24"
+                          viewBox="-16 -16 32 32"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d={getShapeSvgPath(shapeDef.id, 22)}
+                            fill={isActive ? activeColor : '#334155'}
+                            stroke="rgba(15,23,42,0.22)"
+                            strokeWidth="1.2"
+                          />
+                        </svg>
+                        <span className="text-[11px] font-medium text-[#14181F]">
+                          {shapeDef.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {openSheet === 'colors' && (
+              <section aria-labelledby="bead-color-heading" className="space-y-2.5">
+                <span id="bead-color-heading" className="sr-only">
+                  Couleur de perle
+                </span>
+                <BeadColorPalette
+                  color={activeColor}
+                  onChange={(hex) => onSelectColor(hex)}
+                  ariaLabelPrefix="Couleur de perle"
+                />
+              </section>
+            )}
+
+            {openSheet === 'inventory' && (
+              <section aria-labelledby="inventory-heading" className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 id="inventory-heading" className="font-display text-xs font-semibold text-[#14181F]">
+                      Perles utilisées
+                    </h3>
+                    <p className="font-mono-num text-[11px] text-[#64748B]">
+                      {items.length} élément{items.length > 1 ? 's' : ''} · {activeCellCount} cases actives
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSheet(null);
+                      onOpenTemplates();
+                    }}
+                    className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                  >
+                    Patrons
+                  </button>
+                </div>
+
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearGrid}
+                    className="w-full py-1.5 px-3 rounded-md bg-[#FEF2F2] text-xs font-medium text-[#DC2626] hover:bg-[#FEE2E2] transition-colors"
+                  >
+                    Vider toute la grille
+                  </button>
+                )}
+
+                {inventory.length === 0 ? (
+                  <div className="py-6 px-3 text-center rounded-lg bg-[#F5F6F8]">
+                    <p className="text-xs text-[#475569] mb-3">
+                      Aucune perle posée sur ce patron.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setOpenSheet('tools')}
+                      className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#1D4ED8] text-white hover:bg-[#1E40AF]"
+                    >
+                      Poser des perles
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <h4 className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wide">
+                      Récapitulatif par type
+                    </h4>
+                    <ul className="space-y-1">
+                      {inventory.map((entry) => (
+                        <li
+                          key={entry.key}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-[#F5F6F8] text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {entry.kind === 'shape' ? (
+                              <svg width="16" height="16" viewBox="-12 -12 24 24" className="shrink-0" aria-hidden="true">
+                                <path
+                                  d={getShapeSvgPath(entry.shape ?? 'circle', 16)}
+                                  fill={entry.color}
+                                  stroke="rgba(15,23,42,0.22)"
+                                  strokeWidth="1"
+                                />
+                              </svg>
+                            ) : (
+                              <span className="w-4 h-4 rounded-sm bg-[#1D4ED8]/15 shrink-0" />
+                            )}
+                            <span className="truncate text-[#14181F] font-medium">
+                              {entry.label}
+                            </span>
+                          </div>
+                          <span className="font-mono-num text-xs font-semibold text-[#1D4ED8] shrink-0">
+                            ×{entry.count}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Segmented Navigation Tabs */}
-      <div className="p-3 border-b border-[#E2E5EB]">
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F7] rounded-lg" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'beads'}
-            onClick={() => setActiveTab('beads')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-              activeTab === 'beads'
-                ? 'bg-white text-[#14181F] shadow-xs'
-                : 'text-[#64748B] hover:text-[#14181F]'
+      {/* Android Material-Style Bottom Navigation Bar */}
+      <nav
+        aria-label="Barre de navigation des outils"
+        className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-5 gap-1"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSheet('tools')}
+          aria-expanded={openSheet === 'tools'}
+          data-testid="nav-tab-tools"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span
+            className={`relative w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+              openSheet === 'tools'
+                ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                : toolMode === 'erase'
+                  ? 'bg-[#FEF2F2] text-[#DC2626]'
+                  : 'bg-[#EFF6FF]/75 text-[#1D4ED8] group-hover:bg-[#DBEAFE]/70'
             }`}
           >
-            <Paintbrush className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Perles & Outils</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'inventory'}
-            onClick={() => setActiveTab('inventory')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-              activeTab === 'inventory'
-                ? 'bg-white text-[#14181F] shadow-xs'
-                : 'text-[#64748B] hover:text-[#14181F]'
+            {renderActiveToolIcon()}
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 px-1 rounded-full bg-white text-[9px] font-mono-num font-semibold text-[#475569] shadow-xs leading-tight"
+            >
+              {TOOL_SHORTCUTS[toolMode]}
+            </span>
+          </span>
+          <span
+            className={`text-[11px] font-medium leading-tight ${
+              openSheet === 'tools' ? 'text-[#1D4ED8] font-semibold' : 'text-[#334155]'
             }`}
           >
-            <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Inventaire ({items.length})</span>
-          </button>
-        </div>
-      </div>
+            Outils
+          </span>
+        </button>
 
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        {activeTab === 'beads' ? (
-          <>
-            {/* Tool Mode Switcher */}
-            <section aria-labelledby="tool-mode-heading" className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 id="tool-mode-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                  Outil actif
-                </h2>
-                <span className="text-[11px] text-[#64748B]">Sans superposition</span>
-              </div>
+        <button
+          type="button"
+          onClick={() => toggleSheet('shapes')}
+          aria-expanded={openSheet === 'shapes'}
+          data-testid="nav-tab-shapes"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span
+            className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+              openSheet === 'shapes'
+                ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                : 'text-[#334155] group-hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <svg width="17" height="17" viewBox="-14 -14 28 28" aria-hidden="true">
+              <path
+                d={getShapeSvgPath(activeShape, 20)}
+                fill={activeColor}
+                stroke="rgba(15,23,42,0.22)"
+                strokeWidth="1.2"
+              />
+            </svg>
+          </span>
+          <span
+            className={`text-[11px] font-medium leading-tight ${
+              openSheet === 'shapes' ? 'text-[#1D4ED8] font-semibold' : 'text-[#334155]'
+            }`}
+          >
+            Formes
+          </span>
+        </button>
 
-              <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F3F7] rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => onChangeToolMode('draw')}
-                  aria-pressed={toolMode === 'draw'}
-                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                    toolMode === 'draw'
-                      ? 'bg-white text-[#1D4ED8] shadow-xs'
-                      : 'text-[#475569] hover:text-[#14181F]'
-                  }`}
-                >
-                  <Paintbrush className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Poser</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeToolMode('select')}
-                  aria-pressed={toolMode === 'select'}
-                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                    toolMode === 'select'
-                      ? 'bg-white text-[#1D4ED8] shadow-xs'
-                      : 'text-[#475569] hover:text-[#14181F]'
-                  }`}
-                >
-                  <MousePointer2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Sélection</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeToolMode('erase')}
-                  aria-pressed={toolMode === 'erase'}
-                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                    toolMode === 'erase'
-                      ? 'bg-white text-[#DC2626] shadow-xs'
-                      : 'text-[#475569] hover:text-[#14181F]'
-                  }`}
-                >
-                  <Eraser className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Gomme</span>
-                </button>
-              </div>
+        <button
+          type="button"
+          onClick={() => toggleSheet('colors')}
+          aria-expanded={openSheet === 'colors'}
+          data-testid="nav-tab-colors"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span
+            className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+              openSheet === 'colors'
+                ? 'bg-[#DBEAFE]'
+                : 'group-hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <span
+              className="w-4 h-4 rounded-full shadow-[inset_0_0_0_1px_rgba(15,23,42,0.18)]"
+              style={{ backgroundColor: activeColor }}
+              aria-hidden="true"
+            />
+          </span>
+          <span
+            className={`text-[11px] font-medium leading-tight ${
+              openSheet === 'colors' ? 'text-[#1D4ED8] font-semibold' : 'text-[#334155]'
+            }`}
+          >
+            Couleurs
+          </span>
+        </button>
 
-              {toolMode === 'select' && (
-                <p className="text-[11px] text-[#475569] leading-snug pt-0.5">
-                  Cliquez plusieurs cases ou glissez sur la grille pour sélectionner une zone.
-                </p>
-              )}
-            </section>
+        <button
+          type="button"
+          onClick={() => {
+            setOpenSheet(null);
+            onImportClick();
+          }}
+          title="Importer PNG, JPG ou SVG"
+          data-testid="nav-action-import"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span className="w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors text-[#1D4ED8] group-hover:bg-[#EFF6FF]">
+            <ImagePlus className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <span className="text-[11px] font-medium leading-tight text-[#334155]">
+            Importer
+          </span>
+        </button>
 
-            {/* Bead Shapes */}
-            <section aria-labelledby="shapes-heading" className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 id="shapes-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                  Formes de perles
-                </h2>
-                <span className="text-[11px] text-[#64748B]">1 par case</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {SHAPE_CATALOG.map((shapeDef) => {
-                  const isActive = activeShape === shapeDef.id;
-                  return (
-                    <button
-                      key={shapeDef.id}
-                      type="button"
-                      onClick={() => onSelectShape(shapeDef.id)}
-                      aria-pressed={isActive}
-                      className={`group flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-                        isActive
-                          ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                          : 'border-[#E2E5EB] bg-white hover:border-[#1D4ED8] hover:bg-[#F8FAFF]'
-                      }`}
-                    >
-                      <svg
-                        width="24"
-                        height="24"
-                        viewBox="-16 -16 32 32"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d={getShapeSvgPath(shapeDef.id, 22)}
-                          fill={isActive ? activeColor : '#334155'}
-                          stroke="rgba(15,23,42,0.22)"
-                          strokeWidth="1.2"
-                        />
-                      </svg>
-                      <span className="text-[11px] font-medium text-[#14181F]">
-                        {shapeDef.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Bead Color Palette */}
-            <section aria-labelledby="bead-color-heading" className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 id="bead-color-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                  Couleur de perle
-                </h2>
-                <span className="font-mono-num text-[11px] text-[#64748B] uppercase">
-                  {activeColor}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {CURATED_BEAD_PALETTE.map((hex) => {
-                  const selected = activeColor.toLowerCase() === hex.toLowerCase();
-                  return (
-                    <button
-                      key={hex}
-                      type="button"
-                      aria-label={`Couleur de perle ${hex}`}
-                      onClick={() => onSelectColor(hex)}
-                      className={`w-6 h-6 rounded-full border transition-transform ${
-                        selected
-                          ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/30 scale-110'
-                          : 'border-[#CBD5E1] hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: hex }}
-                    />
-                  );
-                })}
-
-                <label className="inline-flex items-center gap-1 px-2 h-6 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-[11px] font-medium text-[#334155]">
-                  <input
-                    type="color"
-                    value={activeColor}
-                    onChange={(e) => onSelectColor(e.target.value)}
-                    className="sr-only"
-                  />
-                  <span
-                    className="w-3 h-3 rounded-full border border-black/15"
-                    style={{ backgroundColor: activeColor }}
-                  />
-                  <span>Autre</span>
-                </label>
-              </div>
-            </section>
-
-            <div className="h-px bg-[#E2E5EB]" />
-
-            {/* Fill Empty Cells with Motif */}
-            <section aria-labelledby="autofill-heading" className="space-y-2.5">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                <h2 id="autofill-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                  Remplir les cases vides
-                </h2>
-              </div>
-              <p className="text-[11px] text-[#64748B] leading-snug">
-                Complète uniquement les cases libres du patron sans recouvrir vos perles existantes.
-              </p>
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onFillEmptyMotif('grid')}
-                  className="py-1.5 px-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[11px] font-medium text-[#14181F] transition-colors"
-                >
-                  Grille
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onFillEmptyMotif('brick')}
-                  className="py-1.5 px-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[11px] font-medium text-[#14181F] transition-colors"
-                >
-                  Quinconce
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onFillEmptyMotif('mirror')}
-                  className="py-1.5 px-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[11px] font-medium text-[#14181F] transition-colors"
-                >
-                  Miroir
-                </button>
-              </div>
-            </section>
-
-            <div className="h-px bg-[#E2E5EB]" />
-
-            {/* Image Import */}
-            <section aria-labelledby="import-section-heading" className="space-y-2">
-              <h2 id="import-section-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                Motif ou image personnelle
-              </h2>
-              <button
-                type="button"
-                onClick={onImportClick}
-                className="w-full flex flex-col items-center justify-center gap-1.5 py-3.5 px-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF]/60 transition-colors text-center focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
-              >
-                <ImagePlus className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-                <span className="text-xs font-medium text-[#14181F]">
-                  Importer PNG, JPG ou SVG
-                </span>
-                <span className="text-[11px] text-[#64748B]">
-                  Rogner puis pixeliser sur la grille
-                </span>
-              </button>
-            </section>
-          </>
-        ) : (
-          <section aria-labelledby="inventory-heading" className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 id="inventory-heading" className="font-display text-xs font-semibold text-[#14181F]">
-                  Perles utilisées
-                </h2>
-                <p className="font-mono-num text-[11px] text-[#64748B]">
-                  {items.length} élément{items.length > 1 ? 's' : ''} · {activeCellCount} cases actives
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenTemplates}
-                className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
-              >
-                Patrons
-              </button>
-            </div>
-
-            {items.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearGrid}
-                className="w-full py-1.5 px-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] text-xs font-medium text-[#DC2626] hover:bg-[#FEE2E2] transition-colors"
-              >
-                Vider toute la grille
-              </button>
-            )}
-
-            {inventory.length === 0 ? (
-              <div className="py-6 px-3 text-center border border-[#E2E5EB] rounded-lg bg-[#F8FAFC]">
-                <p className="text-xs text-[#475569] mb-3">
-                  Aucune perle posée sur ce patron.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('beads')}
-                  className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#1D4ED8] text-white hover:bg-[#1E40AF]"
-                >
-                  Poser des perles
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="space-y-1.5">
-                  <h3 className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wide">
-                    Récapitulatif par type
-                  </h3>
-                  <ul className="space-y-1">
-                    {inventory.map((entry) => (
-                      <li
-                        key={entry.key}
-                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#E2E5EB] bg-[#F8FAFC] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {entry.kind === 'shape' ? (
-                            <svg width="16" height="16" viewBox="-12 -12 24 24" className="shrink-0" aria-hidden="true">
-                              <path
-                                d={getShapeSvgPath(entry.shape ?? 'circle', 16)}
-                                fill={entry.color}
-                                stroke="rgba(15,23,42,0.22)"
-                                strokeWidth="1"
-                              />
-                            </svg>
-                          ) : (
-                            <span className="w-4 h-4 rounded-sm bg-[#1D4ED8]/15 border border-[#1D4ED8]/40 shrink-0" />
-                          )}
-                          <span className="truncate text-[#14181F] font-medium">
-                            {entry.label}
-                          </span>
-                        </div>
-                        <span className="font-mono-num text-xs font-semibold text-[#1D4ED8] shrink-0">
-                          ×{entry.count}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </>
-            )}
-          </section>
-        )}
-      </div>
+        <button
+          type="button"
+          onClick={() => toggleSheet('inventory')}
+          aria-expanded={openSheet === 'inventory'}
+          data-testid="nav-tab-inventory"
+          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+        >
+          <span
+            className={`relative w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+              openSheet === 'inventory'
+                ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                : 'text-[#475569] group-hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <ListChecks className="w-4 h-4" aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-1 px-1 rounded-full bg-[#1D4ED8] text-white text-[9px] font-mono-num font-semibold leading-tight"
+            >
+              {items.length}
+            </span>
+          </span>
+          <span
+            className={`text-[11px] font-medium leading-tight ${
+              openSheet === 'inventory' ? 'text-[#1D4ED8] font-semibold' : 'text-[#334155]'
+            }`}
+          >
+            Inventaire
+          </span>
+        </button>
+      </nav>
     </aside>
   );
 };

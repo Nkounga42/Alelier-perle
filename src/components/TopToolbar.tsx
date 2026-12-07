@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ArrowLeft,
   BookmarkPlus,
   Download,
   GitCommitHorizontal,
@@ -17,6 +18,7 @@ interface TopToolbarProps {
   showGrid: boolean;
   showThreads: boolean;
   activeTemplateName: string;
+  onBackToProjects?: () => void;
   onImportClick: () => void;
   onOpenTemplates: () => void;
   onUndo: () => void;
@@ -25,7 +27,6 @@ interface TopToolbarProps {
   onToggleThreads: () => void;
   onOpenSaveModal: () => void;
   onOpenExportModal: () => void;
-  onToggleMobileLeft?: () => void;
   onToggleMobileRight?: () => void;
 }
 
@@ -35,6 +36,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   showGrid,
   showThreads,
   activeTemplateName,
+  onBackToProjects,
   onImportClick,
   onOpenTemplates,
   onUndo,
@@ -43,22 +45,23 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onToggleThreads,
   onOpenSaveModal,
   onOpenExportModal,
-  onToggleMobileLeft,
   onToggleMobileRight,
 }) => {
   return (
-    <div className="shrink-0 z-20 bg-white border-b border-[#E2E5EB]">
+    <div className="shrink-0 z-20 bg-white shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
       <header className="h-14 px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-3 sm:gap-4">
-        {/* Zone 1: Single-line Wordmark */}
-        <div className="flex items-center gap-4 min-w-0 shrink-0">
-          {onToggleMobileLeft && (
+        {/* Zone 1: Back to Projects + Single-line Wordmark */}
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
+          {onBackToProjects && (
             <button
               type="button"
-              onClick={onToggleMobileLeft}
-              aria-label="Ouvrir perles et outils"
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E2E5EB] text-[#334155] hover:bg-[#F5F6F8] shrink-0"
+              onClick={onBackToProjects}
+              aria-label="Retour aux projets"
+              title="Retour aux projets précédents"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#334155] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap shrink-0"
             >
-              <LayoutTemplate className="w-4 h-4" aria-hidden="true" />
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Projets</span>
             </button>
           )}
           <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#14181F] whitespace-nowrap shrink-0">
@@ -80,7 +83,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onImportClick}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] border border-[#E2E5EB] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
           >
             <ImagePlus className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
             <span>Importer</span>
@@ -89,13 +92,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenTemplates}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-white hover:bg-[#F5F6F8] border border-[#E2E5EB] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#14181F] bg-[#F5F6F8] hover:bg-[#E9ECF2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
           >
             <LayoutTemplate className="w-4 h-4 text-[#475569]" aria-hidden="true" />
             <span>Patrons</span>
           </button>
 
-          <div className="h-5 w-px bg-[#E2E5EB] mx-1 shrink-0" aria-hidden="true" />
+          <div className="w-2 shrink-0" aria-hidden="true" />
 
           <button
             type="button"
@@ -121,17 +124,17 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <span className="hidden lg:inline">Rétablir</span>
           </button>
 
-          <div className="h-5 w-px bg-[#E2E5EB] mx-1 shrink-0" aria-hidden="true" />
+          <div className="w-2 shrink-0" aria-hidden="true" />
 
           <button
             type="button"
             onClick={onToggleGrid}
             aria-pressed={showGrid}
             aria-label="Afficher ou masquer la grille"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
               showGrid
-                ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
-                : 'bg-white text-[#475569] border-transparent hover:bg-[#F5F6F8]'
+                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                : 'bg-white text-[#475569] hover:bg-[#F5F6F8]'
             }`}
           >
             <Grid3X3 className="w-4 h-4" aria-hidden="true" />
@@ -143,10 +146,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             onClick={onToggleThreads}
             aria-pressed={showThreads}
             aria-label="Afficher ou masquer les fils de perlage"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
               showThreads
-                ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
-                : 'bg-white text-[#475569] border-transparent hover:bg-[#F5F6F8]'
+                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                : 'bg-white text-[#475569] hover:bg-[#F5F6F8]'
             }`}
           >
             <GitCommitHorizontal className="w-4 h-4" aria-hidden="true" />
@@ -156,7 +159,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenSaveModal}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#334155] hover:bg-[#F5F6F8] border border-transparent hover:border-[#E2E5EB] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#334155] hover:bg-[#F5F6F8] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
           >
             <BookmarkPlus className="w-4 h-4" aria-hidden="true" />
             <span>Enregistrer</span>
@@ -170,7 +173,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               type="button"
               onClick={onToggleMobileRight}
               aria-label="Ouvrir les réglages"
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E2E5EB] text-[#334155] hover:bg-[#F5F6F8]"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]"
             >
               <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -187,12 +190,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </header>
 
       {/* Mobile Compact Action Row (< 768px) */}
-      <div className="flex md:hidden items-center justify-between gap-1 px-3 py-1.5 border-t border-[#F1F3F7] bg-[#FAFBFC]">
+      <div className="flex md:hidden items-center justify-between gap-1 px-3 py-1.5 bg-[#F5F6F8]">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onImportClick}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white border border-[#E2E5EB] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white shadow-xs whitespace-nowrap"
           >
             <ImagePlus className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
             <span>Importer</span>
@@ -200,7 +203,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenTemplates}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white border border-[#E2E5EB] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium text-[#14181F] bg-white shadow-xs whitespace-nowrap"
           >
             <LayoutTemplate className="w-3.5 h-3.5 text-[#475569]" aria-hidden="true" />
             <span>Patrons</span>
