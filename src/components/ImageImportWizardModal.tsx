@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowRightToLine,
   ArrowUpToLine,
+  Boxes,
   Check,
   Columns3,
   Contrast,
@@ -85,7 +86,8 @@ type MobileSheetTab =
   | 'pix-grid'
   | 'pix-zone'
   | 'pix-beads'
-  | 'pix-colors';
+  | 'pix-colors'
+  | 'size-grid';
 
 export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
   candidate,
@@ -545,8 +547,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
       />
     </section>
   );
-
-  const renderGridSizeSection = (idPrefix: string) => (
+  const renderGridSize_Section = (idPrefix: string) => (
     <>
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -558,7 +559,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {Array.from(
             new Map(
               [
@@ -582,17 +583,25 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   onClick={() =>
                     updateWizardGridSize(preset.cols, preset.rows, true)
                   }
-                  className={`flex-1 min-w-[54px] py-1.5 px-1.5 rounded-md font-mono-num text-[11px] font-medium whitespace-nowrap transition-all ${
-                    active
+                  className={`flex-1 min-w-[54px] py-1.5 px-1.5 m-1 rounded-md font-mono-num text-[11px] font-medium whitespace-nowrap transition-all ${active
                       ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
                       : 'bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]'
-                  }`}
+                    }`}
                 >
                   {preset.label}
                 </button>
               );
             })}
         </div>
+
+
+      </section>
+
+    </>
+  );
+  const renderGridSizeSection = (idPrefix: string) => (
+    <>
+      <section className="space-y-3">
 
         <DialSliderDeck
           idPrefix={`${idPrefix}-grid`}
@@ -634,22 +643,20 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
             <button
               type="button"
               onClick={() => setConflictMode('empty_only')}
-              className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${
-                conflictMode === 'empty_only'
+              className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${conflictMode === 'empty_only'
                   ? 'bg-white text-[#1D4ED8] shadow-xs'
                   : 'text-[#475569] hover:text-[#14181F]'
-              }`}
+                }`}
             >
               Cases libres
             </button>
             <button
               type="button"
               onClick={() => setConflictMode('replace')}
-              className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${
-                conflictMode === 'replace'
+              className={`py-1.5 px-2 rounded-md text-[11px] font-medium transition-colors ${conflictMode === 'replace'
                   ? 'bg-white text-[#1D4ED8] shadow-xs'
                   : 'text-[#475569] hover:text-[#14181F]'
-              }`}
+                }`}
             >
               Remplacer zone
             </button>
@@ -687,35 +694,35 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
       },
       ...(targetCols < wizardGridCols
         ? [
-            {
-              id: 'offset-col',
-              label: 'Colonne de départ',
-              shortLabel: 'Départ X',
-              value: offsetCol,
-              defaultValue: 1,
-              min: 1,
-              max: wizardGridCols - targetCols + 1,
-              unit: ' col',
-              icon: <ArrowRightToLine className="w-4 h-4" aria-hidden="true" />,
-              onChange: setOffsetCol,
-            },
-          ]
+          {
+            id: 'offset-col',
+            label: 'Colonne de départ',
+            shortLabel: 'Départ X',
+            value: offsetCol,
+            defaultValue: 1,
+            min: 1,
+            max: wizardGridCols - targetCols + 1,
+            unit: ' col',
+            icon: <ArrowRightToLine className="w-4 h-4" aria-hidden="true" />,
+            onChange: setOffsetCol,
+          },
+        ]
         : []),
       ...(targetRows < wizardGridRows
         ? [
-            {
-              id: 'offset-row',
-              label: 'Ligne de départ',
-              shortLabel: 'Départ Y',
-              value: offsetRow,
-              defaultValue: 1,
-              min: 1,
-              max: wizardGridRows - targetRows + 1,
-              unit: ' lig',
-              icon: <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />,
-              onChange: setOffsetRow,
-            },
-          ]
+          {
+            id: 'offset-row',
+            label: 'Ligne de départ',
+            shortLabel: 'Départ Y',
+            value: offsetRow,
+            defaultValue: 1,
+            min: 1,
+            max: wizardGridRows - targetRows + 1,
+            unit: ' lig',
+            icon: <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />,
+            onChange: setOffsetRow,
+          },
+        ]
         : []),
     ];
 
@@ -755,11 +762,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 title={shapeDef.label}
                 aria-label={shapeDef.label}
                 onClick={() => setBeadShape(shapeDef.id)}
-                className={`shrink-0 w-9 h-9 flex items-center justify-center rounded-md transition-all ${
-                  active
+                className={`shrink-0 w-9 h-9 flex items-center justify-center rounded-md transition-all ${active
                     ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-2 ring-[#1D4ED8]/35'
                     : 'bg-[#F5F6F8] text-[#334155] hover:bg-[#EFF6FF]/60'
-                }`}
+                  }`}
               >
                 <svg width="16" height="16" viewBox="-14 -14 28 28" aria-hidden="true">
                   <path
@@ -781,33 +787,30 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
           <button
             type="button"
             onClick={() => setPaletteMode('exact')}
-            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
-              paletteMode === 'exact'
+            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${paletteMode === 'exact'
                 ? 'bg-white text-[#1D4ED8] shadow-xs'
                 : 'text-[#475569] hover:text-[#14181F]'
-            }`}
+              }`}
           >
             Fidèle
           </button>
           <button
             type="button"
             onClick={() => setPaletteMode('auto12')}
-            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
-              paletteMode === 'auto12'
+            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${paletteMode === 'auto12'
                 ? 'bg-white text-[#1D4ED8] shadow-xs'
                 : 'text-[#475569] hover:text-[#14181F]'
-            }`}
+              }`}
           >
             12 couleurs
           </button>
           <button
             type="button"
             onClick={() => setPaletteMode('curated')}
-            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${
-              paletteMode === 'curated'
+            className={`py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors ${paletteMode === 'curated'
                 ? 'bg-white text-[#1D4ED8] shadow-xs'
                 : 'text-[#475569] hover:text-[#14181F]'
-            }`}
+              }`}
           >
             Palette perles
           </button>
@@ -925,12 +928,21 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
         {/* Top Header + Mobile Primary Action */}
         <div className="h-14 lg:h-auto px-3 sm:px-5 lg:py-3.5 flex items-center justify-between gap-2 sm:gap-3 bg-white z-20 shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {step === 'pixelize' && (
+            {step === 'pixelize' ? (
               <button
                 type="button"
                 onClick={() => goToStep('crop')}
                 aria-label="Retour au recadrage"
-                className="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2] shrink-0"
+                className="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg  text-[#334155] hover:bg-[#E9ECF2] shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onCancel}
+                aria-label="Fermer l'assistant d'importation"
+                className="lg:hidden inline-flex  p-1.5 rounded-lg text-[#64748B]hover:bg-[#E9ECF2] hover:text-[#14181F]"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -944,44 +956,12 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   ? 'Rogner l’image importée'
                   : 'Pixeliser pour la grille de perlage'}
               </h2>
-              {step === 'pixelize' && (
-                <p className="text-[11px] lg:text-xs text-[#64748B] truncate">
-                  Grille {wizardGridCols} × {wizardGridRows} ·{' '}
-                  {pixelResult ? `${pixelResult.itemsToAdd.length} perles` : ''}
-                </p>
-              )}
+
             </div>
           </div>
 
           <div className="flex items-center gap-2 lg:gap-3 shrink-0">
-            {/* Desktop Step Indicator */}
-            <div className="hidden lg:flex items-center gap-1.5 text-xs bg-[#F5F6F8] p-1 rounded-lg">
-              <button
-                type="button"
-                onClick={() => goToStep('crop')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors ${
-                  step === 'crop'
-                    ? 'bg-white text-[#1D4ED8] shadow-xs'
-                    : 'text-[#475569] hover:text-[#14181F]'
-                }`}
-              >
-                <Crop className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>1. Rogner</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => rasterSource && goToStep('pixelize')}
-                disabled={!rasterSource}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors disabled:opacity-40 ${
-                  step === 'pixelize'
-                    ? 'bg-white text-[#1D4ED8] shadow-xs'
-                    : 'text-[#475569] hover:text-[#14181F]'
-                }`}
-              >
-                <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>2. Pixeliser</span>
-              </button>
-            </div>
+
 
             {/* Mobile Primary CTA (mirrors TopToolbar pattern) */}
             {step === 'crop' ? (
@@ -1010,7 +990,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               type="button"
               onClick={onCancel}
               aria-label="Fermer l'assistant d'importation"
-              className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+              className="hidden lg:block p-1.5 rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#14181F]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1020,7 +1000,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
         {/* Main Body: Central Preview + Mobile Bottom Nav + Desktop Sidebar */}
         <div className="flex-1 min-h-0 relative flex flex-col lg:flex-row overflow-hidden">
           {/* Preview Workspace (always visible above mobile bottom nav) */}
-          <div className="flex-1 min-h-0 drafting-mat p-3 sm:p-5 pb-24 lg:p-6 lg:pb-6 flex flex-col items-center justify-center overflow-auto">
+          <div className="flex-1 min-h-0   p-3 sm:p-5 pb-24 lg:p-6 lg:pb-6 flex flex-col items-center justify-center overflow-auto">
             {step === 'crop' ? (
               <div className="flex flex-col items-center gap-2.5 max-w-full">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 w-full text-[11px] text-[#475569] px-0.5">
@@ -1079,7 +1059,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     onPointerDown={(e) => beginCropDrag(e, 'move')}
                     onPointerMove={moveCropDrag}
                     onPointerUp={endCropDrag}
-                    className="absolute ring-2 ring-white shadow-[0_0_0_1px_rgba(29,78,216,0.9)] cursor-move"
+                    className="absolute ring-1 ring-white  cursor-move"
                     style={{
                       left: `${crop.x * 100}%`,
                       top: `${crop.y * 100}%`,
@@ -1096,10 +1076,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     {/* 4 Corner Handles */}
                     {(
                       [
-                        { id: 'nw', pos: '-top-1.5 -left-1.5 cursor-nwse-resize' },
-                        { id: 'ne', pos: '-top-1.5 -right-1.5 cursor-nesw-resize' },
-                        { id: 'sw', pos: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
-                        { id: 'se', pos: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                        { id: 'nw', pos: '-top-1.5 -left-1.5 cursor-nwse-resize border-t-4 border-l-4 border-white ' },
+                        { id: 'ne', pos: '-top-1.5 -right-1.5 cursor-nesw-resize border-t-4 border-r-4 border-white ' },
+                        { id: 'sw', pos: '-bottom-1.5 -left-1.5 cursor-nesw-resize border-b-4 border-l-4 border-white ' },
+                        { id: 'se', pos: '-bottom-1.5 -right-1.5 cursor-nwse-resize border-b-4 border-r-4 border-white ' },
                       ] as const
                     ).map((h) => (
                       <div
@@ -1107,7 +1087,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                         onPointerDown={(e) => beginCropDrag(e, h.id)}
                         onPointerMove={moveCropDrag}
                         onPointerUp={endCropDrag}
-                        className={`absolute w-3.5 h-3.5 bg-white ring-2 ring-[#1D4ED8] rounded-xs ${h.pos}`}
+                        className={`absolute w-3.5 h-3.5  ${h.pos}`}
                       />
                     ))}
                   </div>
@@ -1120,22 +1100,20 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setMobilePreviewTab('grid')}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      mobilePreviewTab === 'grid'
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${mobilePreviewTab === 'grid'
                         ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                         : 'text-[#475569]'
-                    }`}
+                      }`}
                   >
                     Sur votre grille
                   </button>
                   <button
                     type="button"
                     onClick={() => setMobilePreviewTab('image')}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      mobilePreviewTab === 'image'
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${mobilePreviewTab === 'image'
                         ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                         : 'text-[#475569]'
-                    }`}
+                      }`}
                   >
                     Image pixelisée
                   </button>
@@ -1144,9 +1122,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                 <div className="w-full max-w-2xl grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                   {/* Left: Raw Pixelized Cropped Image Canvas */}
                   <div
-                    className={`flex-col items-center gap-2 ${
-                      mobilePreviewTab === 'image' ? 'flex' : 'hidden lg:flex'
-                    }`}
+                    className={`flex-col items-center gap-2 ${mobilePreviewTab === 'image' ? 'flex' : 'hidden lg:flex'
+                      }`}
                   >
                     <div className="flex items-center justify-between w-full max-w-[300px] text-[11px] text-[#475569] px-0.5">
                       <span className="font-medium text-[#14181F]">
@@ -1175,9 +1152,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
 
                   {/* Right: Mapped Beading Grid Preview */}
                   <div
-                    className={`flex-col items-center gap-2 ${
-                      mobilePreviewTab === 'grid' ? 'flex' : 'hidden lg:flex'
-                    }`}
+                    className={`flex-col items-center gap-2 ${mobilePreviewTab === 'grid' ? 'flex' : 'hidden lg:flex'
+                      }`}
                   >
                     <div className="flex items-center justify-between w-full max-w-[300px] text-[11px] text-[#475569] px-0.5">
                       <span className="font-medium text-[#14181F]">
@@ -1376,8 +1352,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     {mobileSheet === 'pix-grid' && renderGridSizeSection('mobile')}
                     {mobileSheet === 'pix-zone' && renderZoneSection('mobile')}
                     {mobileSheet === 'pix-beads' && renderBeadsAndPaletteSection()}
-                    {mobileSheet === 'pix-colors' &&
-                      renderColorAdjustmentsSection('mobile')}
+                    {mobileSheet === 'pix-colors' && renderColorAdjustmentsSection('mobile')}
+                    {mobileSheet === 'size-grid' && renderGridSize_Section('mobile')}
                   </div>
                 </motion.div>
               )}
@@ -1395,20 +1371,18 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'crop-format'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'crop-format'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <Crop className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'crop-format'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'crop-format'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Format
                   </span>
@@ -1420,20 +1394,18 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'crop-frame'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'crop-frame'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'crop-frame'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'crop-frame'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Cadre
                   </span>
@@ -1442,8 +1414,31 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
             ) : (
               <nav
                 aria-label="Outils de pixelisation"
-                className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-4 gap-1"
+                className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-5 gap-1"
               >
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSheet('size-grid')}
+                  aria-expanded={mobileSheet === 'size-grid'}
+                  className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+                >
+                  <span
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'size-grid'
+                        ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        : 'text-[#475569] group-hover:bg-[#F1F5F9]'
+                      }`}
+                  >
+                   <Boxes className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <span
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'size-grid'
+                        ? 'text-[#1D4ED8] font-semibold'
+                        : 'text-[#334155]'
+                      }`}
+                  >
+                    Taille
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => toggleMobileSheet('pix-grid')}
@@ -1451,25 +1446,22 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'pix-grid'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'pix-grid'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <Grid3X3 className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'pix-grid'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'pix-grid'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Grille
                   </span>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => toggleMobileSheet('pix-zone')}
@@ -1477,20 +1469,18 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'pix-zone'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'pix-zone'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <Maximize2 className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'pix-zone'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'pix-zone'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Zone
                   </span>
@@ -1503,11 +1493,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'pix-beads'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'pix-beads'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <svg width="17" height="17" viewBox="-14 -14 28 28" aria-hidden="true">
                       <path
@@ -1517,11 +1506,10 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                     </svg>
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'pix-beads'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'pix-beads'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Perles
                   </span>
@@ -1534,20 +1522,18 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
                   className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
                 >
                   <span
-                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      mobileSheet === 'pix-colors'
+                    className={`w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${mobileSheet === 'pix-colors'
                         ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                         : 'text-[#475569] group-hover:bg-[#F1F5F9]'
-                    }`}
+                      }`}
                   >
                     <Palette className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span
-                    className={`text-[11px] font-medium leading-tight ${
-                      mobileSheet === 'pix-colors'
+                    className={`text-[11px] font-medium leading-tight ${mobileSheet === 'pix-colors'
                         ? 'text-[#1D4ED8] font-semibold'
                         : 'text-[#334155]'
-                    }`}
+                      }`}
                   >
                     Couleurs
                   </span>

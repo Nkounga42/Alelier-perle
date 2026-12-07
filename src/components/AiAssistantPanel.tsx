@@ -114,31 +114,15 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
     <aside
       aria-label="Assistant IA de création"
       data-testid="ai-assistant-panel"
-      className="w-[min(88vw,340px)] md:w-80 xl:w-[348px] bg-white shadow-[1px_0_8px_rgba(15,23,42,0.06)] border-r border-[#E2E8F0]/80 z-20 flex flex-col h-full shrink-0"
+      className="w-[min(88vw,340px)] md:w-80 xl:w-[348px] bg-white   z-20 flex flex-col h-full shrink-0"
     >
       {/* Panel Header */}
-      <div className="px-4 py-3 border-b border-[#F1F5F9] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3   flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-8 h-8 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
+         
             <h2 className="font-display text-xs sm:text-sm font-semibold text-[#14181F] truncate">
-              Assistant IA de création
-            </h2>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              data-testid="ai-open-settings-button"
-              title="Configurer les clés API (Claude, Gemini, OpenRouter)"
-              className="inline-flex items-center gap-1 text-[10px] font-medium text-[#64748B] hover:text-[#1D4ED8] transition-colors truncate max-w-full"
-            >
-              <Settings className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {activeProviderMeta.shortName} · {activeModel.split('/').pop()}
-              </span>
-            </button>
-          </div>
+               {activeProviderMeta.shortName} · {activeModel.split('/').pop()}
+            </h2> 
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -168,13 +152,13 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
       </div>
 
       {/* Sub-bar: Auto-apply toggle */}
-      <div className="px-4 py-2 bg-[#F8FAFC] border-b border-[#F1F5F9] flex items-center justify-between gap-2 text-[11px] shrink-0">
+      <div className="px-4 py-2 bg-white/10  flex items-center justify-between gap-2 text-[11px] shrink-0">
         <label className="inline-flex items-center gap-1.5 text-[#334155] font-medium cursor-pointer select-none">
           <input
             type="checkbox"
             checked={autoApplyDesign}
             onChange={(e) => onToggleAutoApply(e.target.checked)}
-            className="rounded border-[#CBD5E1] text-[#1D4ED8] focus:ring-[#1D4ED8]"
+            className="rounded -[#CBD5E1] text-[#1D4ED8] focus:ring-[#1D4ED8]"
           />
           <span>Appliquer sur la grille</span>
         </label>
@@ -198,7 +182,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3.5 bg-white"
       >
         {!isConfigured && (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+          <div className="p-3 rounded-xl bg-amber-50  -amber-200 space-y-2">
             <div className="flex items-start gap-2">
               <KeyRound
                 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
@@ -226,7 +210,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
         {messages.length === 0 ? (
           <div className="py-2 space-y-4">
-            <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]/70 space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-[#F8FAFC]  -[#E2E8F0]/70 space-y-1.5">
               <div className="flex items-center gap-2 text-[#1D4ED8]">
                 <Wand2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="font-display text-xs font-semibold text-[#14181F]">
@@ -250,7 +234,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
                     disabled={!isConfigured || isLoading}
                     onClick={() => onSendMessage(item.prompt)}
                     data-testid="ai-starter-prompt"
-                    className="w-full text-left p-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#E2E8F0]/70 hover:border-[#1D4ED8]/35 transition-all disabled:opacity-50 disabled:pointer-events-none group"
+                    className="w-full text-left p-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF]  -[#E2E8F0]/70 hover:-[#1D4ED8]/35 transition-all disabled:opacity-50 disabled:pointer-events-none group"
                   >
                     <div className="text-xs font-semibold text-[#14181F] group-hover:text-[#1D4ED8]">
                       {item.label}
@@ -277,13 +261,13 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
                   className={`max-w-[94%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-2.5 ${
                     isUser
                       ? 'bg-[#1D4ED8] text-white rounded-br-sm'
-                      : 'bg-[#F8FAFC] text-[#14181F] border border-[#E2E8F0]/70 rounded-bl-sm'
+                      : 'bg-[#F8FAFC] text-[#14181F]  -[#E2E8F0]/70 rounded-bl-sm'
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{msg.content}</div>
 
                   {msg.error && (
-                    <div className="flex items-start gap-2 p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px]">
+                    <div className="flex items-start gap-2 p-2 rounded-lg bg-red-50  -red-200 text-red-700 text-[11px]">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="space-y-1">
                         <div>{msg.error}</div>
@@ -313,7 +297,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
         {isLoading && (
           <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-sm px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0]/70 flex items-center gap-2 text-xs text-[#475569]">
+            <div className="rounded-2xl rounded-bl-sm px-3.5 py-2.5 bg-[#F8FAFC]  -[#E2E8F0]/70 flex items-center gap-2 text-xs text-[#475569]">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] shrink-0" aria-hidden="true" />
               <span>
                 {activeProviderMeta.shortName} place les perles sur la grille…
@@ -326,7 +310,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
       {/* Bottom Chat Composer */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 border-t border-[#F1F5F9] bg-white shrink-0"
+        className="p-3 -t -[#F1F5F9] bg-white shrink-0"
       >
         <div className="flex items-end gap-1.5">
           <textarea
@@ -391,7 +375,7 @@ const AiDesignPreviewCard: React.FC<AiDesignPreviewCardProps> = ({
   return (
     <div
       data-testid="ai-design-preview-card"
-      className="bg-white rounded-xl border border-[#E2E8F0] p-2.5 space-y-2 shadow-xs"
+      className="bg-white rounded-xl  -[#E2E8F0] p-2.5 space-y-2 shadow-xs"
     >
       <div className="space-y-0.5">
         <div className="font-display text-xs font-semibold text-[#14181F] truncate">
@@ -405,7 +389,7 @@ const AiDesignPreviewCard: React.FC<AiDesignPreviewCardProps> = ({
 
       {/* Live Mini SVG Preview */}
       <div
-        className="w-full max-h-32 rounded-lg p-2 flex items-center justify-center overflow-hidden border border-[#E2E8F0]/80"
+        className="w-full max-h-32 rounded-lg p-2 flex items-center justify-center overflow-hidden  -[#E2E8F0]/80"
         style={{ backgroundColor: state.backgroundColor }}
       >
         <svg
@@ -466,7 +450,7 @@ const AiDesignPreviewCard: React.FC<AiDesignPreviewCardProps> = ({
             <span
               key={hex}
               title={hex}
-              className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+              className="w-3 h-3 rounded-full  -black/15 shrink-0"
               style={{ backgroundColor: hex }}
             />
           ))}
@@ -478,7 +462,7 @@ const AiDesignPreviewCard: React.FC<AiDesignPreviewCardProps> = ({
           data-testid="ai-apply-design-button"
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors shrink-0 ${
             isApplied
-              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+              ? 'bg-emerald-50 text-emerald-700  -emerald-200 hover:bg-emerald-100'
               : 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
           }`}
         >

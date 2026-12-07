@@ -240,18 +240,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {/* Primary Export Action (First in Réglages) */}
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile?.();
-            onOpenExportModal();
-          }}
-          data-testid="inspector-download-button"
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
-        >
-          <Download className="w-4 h-4" aria-hidden="true" />
-          <span>Télécharger</span>
-        </button>
+        
 
         {/* Project Name (Click to rename) */}
         <div className="space-y-1">
@@ -297,6 +286,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               />
             </button>
           )}
+          <button
+          type="button"
+          onClick={() => {
+            onCloseMobile?.();
+            onOpenExportModal();
+          }}
+          data-testid="inspector-download-button"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+        >
+          <Download className="w-4 h-4" aria-hidden="true" />
+          <span>Télécharger</span>
+        </button>
         </div>
 
         {selectedItem ? (
@@ -339,8 +340,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-xs font-semibold text-[#14181F]">
                   Dimensions et placement
-                </h3>
-                <span className="text-[11px] text-[#64748B]">Sans superposition</span>
+                </h3> 
               </div>
 
               <div className="hidden lg:block">
@@ -627,7 +627,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         ) : isMultiMode ? (
           <>
             {/* Multi-Cell Selection Header */}
-            <div className="flex items-center bg-[] justify-between gap-2 pb-1">
+            <div className="flex items-center bg-[] hidden justify-between gap-2 pb-1">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#1D4ED8]">
                   Sélection multiple
@@ -669,9 +669,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onClick={onFillSelectedCells}
                 className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-xs font-semibold text-white transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
-                  Remplir les cases libres ({emptySelectedCount})
+                   Remplir{emptySelectedCount == 1 ? " la case" : " les cases"} libre{emptySelectedCount > 0 &&  "s"}
                 </span>
               </button>
             )}
@@ -954,16 +953,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </button>
           </div>
 
-          <div className="space-y-2 pt-1">
-            <span className="block text-xs text-[#334155]">Fond des cases</span>
-            <BeadColorPalette
-              color={backgroundColor}
-              swatches={BACKGROUND_SWATCHES}
-              onChange={(hex) => onChangeBackground(hex)}
-              squareSwatches
-              ariaLabelPrefix="Fond"
-            />
-          </div>
+         
 
           <div className="space-y-2 pt-1">
             <label
@@ -1031,7 +1021,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   );
 };
 
-const ROTATION_STEPS = [0, 90, 180, 270, 360] as const;
+const ROTATION_STEPS = [0,45, 90, 315 ] as const;
 
 interface RotationStepFieldProps {
   id: string;
@@ -1057,7 +1047,7 @@ const RotationStepField: React.FC<RotationStepFieldProps> = ({
           {normalized}°
         </span>
       </div>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="grid grid-cols-4 gap-1.5">
         {ROTATION_STEPS.map((deg) => {
           const active = normalized === deg;
           return (

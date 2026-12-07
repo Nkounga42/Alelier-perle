@@ -248,21 +248,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="px-6 py-4 flex items-center justify-between gap-3 border-b border-[#F1F5F9]">
+            <div className="px-6 py-4 flex items-center justify-between gap-3 -b -[#F1F5F9]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-                  <Settings className="w-4 h-4" aria-hidden="true" />
-                </span>
+                 
                 <div className="min-w-0">
                   <h2
                     id="settings-modal-title"
                     className="font-display text-base font-semibold text-[#14181F] truncate"
                   >
                     Paramètres · Clés API IA
-                  </h2>
-                  <p className="text-xs text-[#64748B] truncate">
-                    Configurez Claude, Gemini ou OpenRouter pour générer vos designs.
-                  </p>
+                  </h2> 
                 </div>
               </div>
               <button
@@ -294,10 +289,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => handleSelectProvider(providerId)}
                         aria-pressed={isSelected}
                         data-testid={`settings-provider-tab-${providerId}`}
-                        className={`text-left p-3 rounded-xl transition-all border ${
+                        className={`text-left p-3 rounded-xl transition-all  ${
                           isSelected
-                            ? 'bg-[#EFF6FF] border-[#1D4ED8] ring-2 ring-[#1D4ED8]/20'
-                            : 'bg-[#F8FAFC] border-transparent hover:bg-[#F1F5F9]'
+                            ? 'bg-[#EFF6FF] -[#1D4ED8] ring-2 ring-[#1D4ED8]/20'
+                            : 'bg-[#F8FAFC] -transparent hover:bg-[#F1F5F9]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
@@ -325,7 +320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {/* Active Provider Configuration Card */}
-              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]/70 space-y-4">
+              <div className="p-4 rounded-xl bg-[#F8FAFC]  -[#E2E8F0]/70 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-display text-sm font-semibold text-[#14181F]">
@@ -378,7 +373,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       autoComplete="off"
                       spellCheck={false}
                       data-testid="settings-api-key-input"
-                      className="w-full bg-white border border-[#E2E8F0] rounded-lg pl-3 pr-10 py-2 text-xs font-mono-num text-[#14181F] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:border-[#1D4ED8]"
+                      className="w-full bg-white  -[#E2E8F0] rounded-lg pl-3 pr-10 py-2 text-xs font-mono-num text-[#14181F] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:-[#1D4ED8]"
                     />
                     <button
                       type="button"
@@ -441,7 +436,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                     }}
                     data-testid="settings-model-select"
-                    className="w-full bg-white border border-[#E2E8F0] rounded-lg px-3 py-2 text-xs text-[#14181F] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:border-[#1D4ED8]"
+                    className="w-full bg-white  -[#E2E8F0] rounded-lg px-3 py-2 text-xs text-[#14181F] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:-[#1D4ED8]"
                   >
                     {modelOptions.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -458,7 +453,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     placeholder={providerMeta.defaultModel}
                     aria-label="Identifiant exact du modèle"
                     data-testid="settings-model-input"
-                    className="w-full bg-white border border-[#E2E8F0] rounded-lg px-3 py-1.5 text-[11px] font-mono-num text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:border-[#1D4ED8]"
+                    className="w-full bg-white  -[#E2E8F0] rounded-lg px-3 py-1.5 text-[11px] font-mono-num text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:-[#1D4ED8]"
                   />
                 </div>
 
@@ -469,7 +464,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={handleTestConnection}
                     disabled={isTesting || currentKey.trim().length === 0}
                     data-testid="settings-test-connection"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#CBD5E1] text-[#14181F] hover:bg-[#F1F5F9] disabled:opacity-45 disabled:pointer-events-none transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white  -[#CBD5E1] text-[#14181F] hover:bg-[#F1F5F9] disabled:opacity-45 disabled:pointer-events-none transition-colors"
                   >
                     {isTesting ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -485,8 +480,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     role="status"
                     className={`flex items-start gap-2 p-2.5 rounded-lg text-xs ${
                       testResult.ok
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        : 'bg-red-50 text-red-700 border border-red-200'
+                        ? 'bg-emerald-50 text-emerald-800  -emerald-200'
+                        : 'bg-red-50 text-red-700  -red-200'
                     }`}
                   >
                     {testResult.ok ? (
@@ -509,7 +504,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-3.5 border-t border-[#F1F5F9] flex items-center justify-end gap-2 bg-white">
+            <div className="px-6 py-3.5 -t -[#F1F5F9] flex items-center justify-end gap-2 bg-white">
               <button
                 type="button"
                 onClick={onClose}

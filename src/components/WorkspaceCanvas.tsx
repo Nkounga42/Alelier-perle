@@ -991,7 +991,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
           onDropFiles(e.dataTransfer.files);
         }
       }}
-      className="flex-1 drafting-mat relative flex flex-col overflow-hidden min-w-0 pb-[68px]"
+      className="flex-1  relative flex flex-col overflow-hidden min-w-0 pb-[68px]"
     >
       {/* Inline Image Color Adjustment Strip */}
       <AnimatePresence>
@@ -1175,7 +1175,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 <svg
                   ref={svgRef}
                   data-testid="pattern-svg"
-                  viewBox={`0 0 ${virtualWidth} ${virtualHeight}`}
+                  viewBox={
+                    project.weavingType === 'peyote'
+                      ? `0 0 ${virtualWidth + CELL_SIZE / 2} ${virtualHeight}`
+                      : `0 0 ${virtualWidth} ${virtualHeight}`
+                  }
                   className={`w-full h-full block touch-none ${cursorClass}`}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
@@ -1204,11 +1208,15 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     </pattern>
                   </defs>
 
-                  {/* Background fill with hatch pattern */}
+                  {/* Background fill with hatch pattern (extended for peyote row offset) */}
                   <rect
                     x="0"
                     y="0"
-                    width={virtualWidth}
+                    width={
+                      project.weavingType === 'peyote'
+                        ? virtualWidth + CELL_SIZE / 2
+                        : virtualWidth
+                    }
                     height={virtualHeight}
                     fill="url(#inactive-cell-hatch)"
                   />

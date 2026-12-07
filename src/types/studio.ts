@@ -6,7 +6,12 @@ export type ShapeKind =
   | 'cross'
   | 'heart'
   | 'star'
-  | 'hexagon';
+  | 'hexagon'
+  | 'bead-round'
+  | 'bead-oval'
+  | 'bead-tube'
+  | 'bead-teardrop'
+  | 'bead-bicone';
 
 export type RepeatMode = 'grid' | 'brick' | 'mirror';
 

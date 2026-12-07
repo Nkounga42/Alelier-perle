@@ -59,14 +59,7 @@ input[type="range"].studio-slider::-moz-range-thumb {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15);
 }
 
-/* Subtle drafting mat background for workspace */
-.drafting-mat {
-  background-color: #eef0f4;
-  background-image:
-    radial-gradient(#cfd5df 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
+ 
 /* Custom react-colorful studio styling (borderless, crisp) */
 .studio-color-picker .react-colorful {
   width: 100%;

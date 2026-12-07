@@ -147,7 +147,7 @@ export default function App() {
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [autoApplyAiDesign, setAutoApplyAiDesign] = useState(true);
+  const [autoApplyAiDesign, setAutoApplyAiDesign] = useState(false);
   const [appliedAiMessageId, setAppliedAiMessageId] = useState<string | null>(null);
 
   const [mobileRightOpen, setMobileRightOpen] = useState(false);

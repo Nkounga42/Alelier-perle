@@ -27,6 +27,7 @@ import {
   getTemplateById,
   isPatronCellActive,
 } from '../utils/patternEngine';
+import ai_logo from '../../public/assets/ai_logo.png';
 
 interface ProjectsHomeViewProps {
   projects: SavedProjectEntry[];
@@ -215,19 +216,7 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-          {onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="Paramètres et clés API"
-              title="Paramètres et clés API"
-              data-testid="home-settings-button"
-              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#334155] bg-transparent hover:bg-[#F5F6F8] md:bg-[#F5F6F8] md:hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
-            >
-              <Settings className="w-4 h-4 text-[#475569]" aria-hidden="true" />
-              <span className="hidden lg:inline">Paramètres</span>
-            </button>
-          )}
+       
 
           {onOpenAiAssistant && (
             <button
@@ -236,9 +225,14 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
               aria-label="Créer avec l'IA"
               title="Créer un design avec l'IA"
               data-testid="home-ai-button"
-              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-semibold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] transition-colors whitespace-nowrap"
+              style={{
+                background:
+                  'radial-gradient(100% 100% at 100% 0%, #89E5FF 0%, #5468FF 100%)',
+              }}
+              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3.5 md:py-2 rounded-lg text-xs font-semibold text-white shadow-xs hover:brightness-105 active:brightness-95 transition-all whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+              <img src={ai_logo} width={20}/>
+              
               <span className="hidden md:inline">Créer avec l’IA</span>
             </button>
           )}
@@ -264,6 +258,19 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span className="hidden md:inline">Nouveau projet</span>
           </button>
+             {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Paramètres et clés API"
+              title="Paramètres et clés API"
+              data-testid="home-settings-button"
+              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#334155] bg-transparent hover:bg-[#F5F6F8] md:bg-[#F5F6F8] md:hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
+            >
+              <Settings className="w-4 h-4 text-[#475569]" aria-hidden="true" />
+              <span className="hidden lg:inline">Paramètres</span>
+            </button>
+          )}
         </div>
       </header>
 

@@ -35,6 +35,7 @@ interface TopToolbarProps {
   isAiConfigured?: boolean;
   onToggleMobileRight?: () => void;
 }
+import ai_logo from '../../public/assets/ai_logo.png';
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   canUndo,
@@ -140,36 +141,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               aria-pressed={isAiOpen}
               title="Ouvrir ou fermer le panneau Assistant IA à gauche"
               data-testid="toolbar-ai-assistant"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-                isAiOpen
-                  ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                  : 'text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE]'
+              style={{
+                background:
+                  'radial-gradient(100% 100% at 100% 0%, #89E5FF 0%, #5468FF 100%)',
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white shadow-xs hover:brightness-105 active:brightness-95 transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#5468FF] ${
+                isAiOpen ? 'ring-2 ring-[#5468FF]/45 ring-offset-1' : ''
               }`}
             >
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <img src={ai_logo} width={20}/>
               <span>Assistant IA</span>
             </button>
           )}
 
-          {onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="Paramètres et clés API"
-              title="Paramètres et clés API (Claude, Gemini, OpenRouter)"
-              data-testid="toolbar-settings"
-              className="relative inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[#334155] hover:bg-[#F5F6F8] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
-            >
-              <Settings className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden lg:inline">Paramètres</span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isAiConfigured ? 'bg-emerald-500' : 'bg-amber-400'
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-          )}
+        
         </nav>
 
         {/* Zone 3: Mobile Settings Toggle */}
@@ -182,13 +167,15 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                 aria-pressed={isAiOpen}
                 aria-label="Assistant IA"
                 data-testid="mobile-ai-assistant"
-                className={`inline-flex items-center gap-1 px-2.5 h-9 rounded-lg text-xs font-semibold md:hidden transition-colors ${
-                  isAiOpen
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE]'
+                style={{
+                  background:
+                    'radial-gradient(100% 100% at 100% 0%, #89E5FF 0%, #5468FF 100%)',
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 h-9 rounded-lg text-xs font-semibold text-white shadow-xs hover:brightness-105 active:brightness-95 md:hidden transition-all ${
+                  isAiOpen ? 'ring-2 ring-[#5468FF]/45 ring-offset-1' : ''
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <Sparkles className="w-3.5 h-3.5 text-white" aria-hidden="true" />
                 <span>IA</span>
               </button>
             )}

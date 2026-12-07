@@ -36,6 +36,11 @@ export const SHAPE_CATALOG: ShapeDefinition[] = [
   { id: 'heart', label: 'Cœur' },
   { id: 'star', label: 'Étoile' },
   { id: 'hexagon', label: 'Hexagone' },
+  { id: 'bead-round', label: 'Perle ronde ajourée' },
+  { id: 'bead-oval', label: 'Perle ovale' },
+  { id: 'bead-tube', label: 'Perle tubulaire' },
+  { id: 'bead-teardrop', label: 'Perle goutte' },
+  { id: 'bead-bicone', label: 'Perle biconique' },
 ];
 
 export const CURATED_BEAD_PALETTE: string[] = [
@@ -429,7 +434,7 @@ export function fillEmptyCellsWithMotif(
   };
 }
 
-export const GRID_SIZE_MIN = 5;
+export const GRID_SIZE_MIN = 1;
 export const GRID_SIZE_MAX = 100;
 
 export function clampGridSize(value: number): number {
@@ -542,6 +547,78 @@ export function areAdjustmentsDefault(adj: ImageColorAdjustments): boolean {
 /**
  * Generates an SVG path string centered at (0, 0) within [-size/2, size/2].
  */
+// export function getShapeSvgPath(shape: ShapeKind, size: number): string {
+//   const r = size / 2;
+
+//   switch (shape) {
+//     case 'square': {
+//       return `M ${-r} ${-r} L ${r} ${-r} L ${r} ${r} L ${-r} ${r} Z`;
+//     }
+//     case 'circle': {
+//       return `M ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 Z`;
+//     }
+//     case 'triangle': {
+//       const h = r * 0.866;
+//       return `M 0 ${(-h).toFixed(2)} L ${r} ${h.toFixed(2)} L ${-r} ${h.toFixed(2)} Z`;
+//     }
+//     case 'diamond': {
+//       return `M 0 ${-r} L ${r * 0.78} 0 L 0 ${r} L ${-r * 0.78} 0 Z`;
+//     }
+//     case 'cross': {
+//       const t = r * 0.34;
+//       return [
+//         `M ${-t} ${-r}`,
+//         `L ${t} ${-r}`,
+//         `L ${t} ${-t}`,
+//         `L ${r} ${-t}`,
+//         `L ${r} ${t}`,
+//         `L ${t} ${t}`,
+//         `L ${t} ${r}`,
+//         `L ${-t} ${r}`,
+//         `L ${-t} ${t}`,
+//         `L ${-r} ${t}`,
+//         `L ${-r} ${-t}`,
+//         `L ${-t} ${-t}`,
+//         'Z',
+//       ].join(' ');
+//     }
+//     case 'hexagon': {
+//       const pts: string[] = [];
+//       for (let i = 0; i < 6; i++) {
+//         const angle = (Math.PI / 3) * i - Math.PI / 2;
+//         const px = Math.cos(angle) * r;
+//         const py = Math.sin(angle) * r;
+//         pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(2)} ${py.toFixed(2)}`);
+//       }
+//       pts.push('Z');
+//       return pts.join(' ');
+//     }
+//     case 'star': {
+//       const pts: string[] = [];
+//       const inner = r * 0.42;
+//       const yBias = r * 0.095;
+//       for (let i = 0; i < 10; i++) {
+//         const rad = i % 2 === 0 ? r : inner;
+//         const angle = (Math.PI / 5) * i - Math.PI / 2;
+//         const px = Math.cos(angle) * rad;
+//         const py = Math.sin(angle) * rad + yBias;
+//         pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(2)} ${py.toFixed(2)}`);
+//       }
+//       pts.push('Z');
+//       return pts.join(' ');
+//     }
+//     case 'heart': {
+//       const s = r;
+//       const yShift = -s * 0.14;
+//       return [
+//         `M 0 ${(s * 0.85 + yShift).toFixed(2)}`,
+//         `C ${(-s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, ${(-s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, 0 ${(-s * 0.32 + yShift).toFixed(2)}`,
+//         `C ${(s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, ${(s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, 0 ${(s * 0.85 + yShift).toFixed(2)}`,
+//         'Z',
+//       ].join(' ');
+//     }
+//   }
+// }
 export function getShapeSvgPath(shape: ShapeKind, size: number): string {
   const r = size / 2;
 
@@ -607,14 +684,71 @@ export function getShapeSvgPath(shape: ShapeKind, size: number): string {
       const yShift = -s * 0.14;
       return [
         `M 0 ${(s * 0.85 + yShift).toFixed(2)}`,
-        `C ${(-s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, ${(-s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, 0 ${(-s * 0.32 + yShift).toFixed(2)}`,
+        `C ${(-s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, ${(-s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, 0 ${(-s * 0.32 + yShift).tdevised ? '' : yShift}`,
         `C ${(s * 1.05).toFixed(2)} ${(-s * 0.78 + yShift).toFixed(2)}, ${(s * 1.15).toFixed(2)} ${(s * 0.15 + yShift).toFixed(2)}, 0 ${(s * 0.85 + yShift).toFixed(2)}`,
+        'Z',
+      ].join(' ');
+    }
+    // --- Nouvelles formes de perles ---
+    case 'bead-round': {
+      // Perle ronde avec un trou central visible (effet donut/perle ajourée)
+      const outerR = r;
+      const holeR = r * 0.3;
+      return [
+        `M ${-outerR} 0`,
+        `A ${outerR} ${outerR} 0 1 0 ${outerR} 0`,
+        `A ${outerR} ${outerR} 0 1 0 ${-outerR} 0`,
+        `M ${-holeR} 0`,
+        `A ${holeR} ${holeR} 0 1 1 ${holeR} 0`,
+        `A ${holeR} ${holeR} 0 1 1 ${-holeR} 0`,
+        'Z',
+      ].join(' ');
+    }
+    case 'bead-oval': {
+      // Perle ovale (type perle de rocaille allongée ou perle de bohème)
+      const rx = r * 0.65;
+      const ry = r * 0.95;
+      return `M 0 ${-ry} C ${rx} ${-ry}, ${rx} ${ry}, 0 ${ry} C ${-rx} ${ry}, ${-rx} ${-ry}, 0 ${-ry} Z`;
+    }
+    case 'bead-tube': {
+      // Perle tubulaire / cylindrique (rocailles allongées ou "bugle")
+      const w = r * 0.5;
+      const h = r * 0.9;
+      const c = r * 0.15; // coins arrondis
+      return [
+        `M ${-w + c} ${-h}`,
+        `L ${w - c} ${-h}`,
+        `Q ${w} ${-h} ${w} ${-h + c}`,
+        `L ${w} ${h - c}`,
+        `Q ${w} ${h} ${w - c} ${h}`,
+        `L ${-w + c} ${h}`,
+        `Q ${-w} ${h} ${-w} ${h - c}`,
+        `L ${-w} ${-h + c}`,
+        `Q ${-w} ${-h} ${-w + c} ${-h}`,
+        'Z',
+      ].join(' ');
+    }
+    case 'bead-teardrop': {
+      // Perle goutte / larme (pendentif ou perle facettée en poire)
+      return [
+        `M 0 ${-r}`,
+        `C ${(r * 0.65).toFixed(2)} ${(-r * 0.2).toFixed(2)}, ${(r * 0.85).toFixed(2)} ${(r * 0.6).toFixed(2)}, 0 ${r}`,
+        `C ${(-r * 0.85).toFixed(2)} ${(r * 0.6).toFixed(2)}, ${(-r * 0.65).toFixed(2)} ${(-r * 0.2).toFixed(2)}, 0 ${-r}`,
+        'Z',
+      ].join(' ');
+    }
+    case 'bead-bicone': {
+      // Perle biconique / toupie (très classique en bijouterie / Swarovski)
+      return [
+        `M 0 ${-r}`,
+        `L ${(r * 0.85).toFixed(2)} 0`,
+        `L 0 ${r}`,
+        `L ${(-r * 0.85).toFixed(2)} 0`,
         'Z',
       ].join(' ');
     }
   }
 }
-
 export function createBeadItem(
   shape: ShapeKind,
   color: string,
