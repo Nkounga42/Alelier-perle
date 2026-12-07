@@ -44,6 +44,7 @@ import {
   findItemAtCell,
   getActivePatronCells,
   getItemsInSelectedCells,
+  getCanvasColorHistory,
   getTemplateById,
   HistoryState,
   INITIAL_PROJECT_STATE,
@@ -151,6 +152,21 @@ export default function App() {
     () => getItemsInSelectedCells(project.items, validSelectedCells),
     [project.items, validSelectedCells]
   );
+  const beadColorHistory = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const hex of [
+      activeColor,
+      ...getCanvasColorHistory(project.items, 16),
+    ]) {
+      const key = (hex ?? '').toUpperCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(key);
+    }
+    return merged.slice(0, 12);
+  }, [project.items, activeColor]);
+
   const liveSelectedCellsRef = useRef<GridCellCoord[]>(validSelectedCells);
   liveSelectedCellsRef.current = validSelectedCells;
 
@@ -1048,6 +1064,8 @@ export default function App() {
 
   const handleChangeGridSize = useCallback(
     (nextCols: number, nextRows: number, commit = false) => {
+      const safeCols = clampGridSize(nextCols);
+      const safeRows = clampGridSize(nextRows);
       applyProjectChange((prev) => {
         const tpl = getTemplateById(prev.templateId);
         const kept: BeadItem[] = [];
@@ -1056,15 +1074,15 @@ export default function App() {
             kept,
             item,
             tpl.maskKey,
-            nextCols,
-            nextRows
+            safeCols,
+            safeRows
           );
           if (check.ok) kept.push(item);
         }
         return {
           ...prev,
-          gridCols: nextCols,
-          gridRows: nextRows,
+          gridCols: safeCols,
+          gridRows: safeRows,
           items: kept,
         };
       }, commit);
@@ -1203,6 +1221,7 @@ export default function App() {
                 toolMode={toolMode}
                 activeShape={activeShape}
                 activeColor={activeColor}
+                colorHistory={beadColorHistory}
                 items={project.items}
                 activeCellCount={activeCellCount}
                 onChangeToolMode={setToolMode}
@@ -1234,6 +1253,7 @@ export default function App() {
                 showGrid={project.showGrid}
                 showThreads={project.showThreads}
                 weavingType={project.weavingType}
+                colorHistory={beadColorHistory}
                 onRenameProject={handleRenameActiveProject}
                 onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
                 onUpdateItem={handleUpdateItem}
@@ -1303,6 +1323,7 @@ export default function App() {
                       showGrid={project.showGrid}
                       showThreads={project.showThreads}
                       weavingType={project.weavingType}
+                      colorHistory={beadColorHistory}
                       onRenameProject={handleRenameActiveProject}
                       onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
                       onUpdateItem={handleUpdateItem}

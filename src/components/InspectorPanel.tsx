@@ -36,11 +36,15 @@ import {
 import {
   areAdjustmentsDefault,
   BACKGROUND_SWATCHES,
+  computeBeadGridSize,
   DEFAULT_IMAGE_ADJUSTMENTS,
   getShapeSvgPath,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
   SHAPE_CATALOG,
 } from '../utils/patternEngine';
 import { BeadColorPalette } from './BeadColorPalette';
+import { WeavingTypeIllustration } from './WeavingTypeIllustration';
 
 interface InspectorPanelProps {
   projectName: string;
@@ -54,6 +58,7 @@ interface InspectorPanelProps {
   showGrid: boolean;
   showThreads: boolean;
   weavingType: WeavingType;
+  colorHistory?: string[];
   onRenameProject: (nextName: string) => void;
   onAttemptPlacementUpdate: (
     id: string,
@@ -93,6 +98,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   showGrid,
   showThreads,
   weavingType,
+  colorHistory,
   onRenameProject,
   onAttemptPlacementUpdate,
   onUpdateItem,
@@ -114,7 +120,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 }) => {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(projectName);
+  const [realWidthCm, setRealWidthCm] = useState('');
+  const [realHeightCm, setRealHeightCm] = useState('');
+  const [beadSizeMm, setBeadSizeMm] = useState(String(template.beadSizeMm));
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setBeadSizeMm(String(template.beadSizeMm));
+  }, [template.beadSizeMm]);
 
   useEffect(() => {
     if (!isEditingTitle) {
@@ -525,6 +538,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                   <BeadColorPalette
                     color={selectedItem.color}
+                    historySwatches={colorHistory}
                     onChange={(hex, commit = false) =>
                       onUpdateItem(selectedItem.id, { color: hex }, commit)
                     }
@@ -758,6 +772,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       </h3>
                       <BeadColorPalette
                         color={firstSelectedShapeItem.color}
+                        historySwatches={colorHistory}
                         onChange={(hex, commit = false) =>
                           onUpdateSelectedItems({ color: hex }, commit)
                         }
@@ -814,14 +829,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="font-display text-xs font-semibold text-[#14181F]">
               Grille et forme de l’objet
-            </h3>
-            <button
-              type="button"
-              onClick={onOpenTemplates}
-              className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
-            >
-              Changer
-            </button>
+            </h3> 
           </div>
 
           <div className="p-2.5 rounded-lg bg-[#F5F6F8] space-y-1">
@@ -840,8 +848,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 shortLabel: 'Colonnes',
                 value: gridCols,
                 defaultValue: template.defaultCols,
-                min: 5,
-                max: 48,
+                min: GRID_SIZE_MIN,
+                max: GRID_SIZE_MAX,
                 unit: ' col.',
                 icon: <Columns3 className="w-4 h-4" aria-hidden="true" />,
                 onChange: (val) => onChangeGridSize(val, gridRows, false),
@@ -853,8 +861,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 shortLabel: 'Lignes',
                 value: gridRows,
                 defaultValue: template.defaultRows,
-                min: 5,
-                max: 48,
+                min: GRID_SIZE_MIN,
+                max: GRID_SIZE_MAX,
                 unit: ' lig.',
                 icon: <Rows3 className="w-4 h-4" aria-hidden="true" />,
                 onChange: (val) => onChangeGridSize(gridCols, val, false),
@@ -862,6 +870,89 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               },
             ]}
           />
+
+          <div className="space-y-2 pt-1">
+            <span className="block text-xs text-[#334155]">
+              Depuis une taille réelle
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="space-y-1">
+                <span className="block text-[10px] font-medium text-[#64748B]">
+                  Largeur (cm)
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={0.5}
+                  value={realWidthCm}
+                  onChange={(e) => setRealWidthCm(e.target.value)}
+                  placeholder="ex. 12"
+                  aria-label="Largeur réelle en centimètres"
+                  data-testid="grid-real-width"
+                  className="w-full px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[10px] font-medium text-[#64748B]">
+                  Hauteur (cm)
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={0.5}
+                  value={realHeightCm}
+                  onChange={(e) => setRealHeightCm(e.target.value)}
+                  placeholder="ex. 8"
+                  aria-label="Hauteur réelle en centimètres"
+                  data-testid="grid-real-height"
+                  className="w-full px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[10px] font-medium text-[#64748B]">
+                  Perle Ø (mm)
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={0.5}
+                  value={beadSizeMm}
+                  onChange={(e) => setBeadSizeMm(e.target.value)}
+                  aria-label="Diamètre de la perle en millimètres"
+                  data-testid="grid-bead-size"
+                  className="w-full px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const widthCm = parseFloat(realWidthCm);
+                const heightCm = parseFloat(realHeightCm);
+                const beadMm = parseFloat(beadSizeMm);
+                if (
+                  !Number.isFinite(widthCm) || widthCm <= 0 ||
+                  !Number.isFinite(heightCm) || heightCm <= 0 ||
+                  !Number.isFinite(beadMm) || beadMm <= 0
+                ) {
+                  return;
+                }
+                const { cols, rows } = computeBeadGridSize(
+                  widthCm,
+                  heightCm,
+                  beadMm
+                );
+                onChangeGridSize(cols, rows, true);
+              }}
+              data-testid="grid-compute-from-real-size"
+              className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors"
+            >
+              Calculer le nombre de perles
+            </button>
+          </div>
 
           <div className="space-y-2 pt-1">
             <span className="block text-xs text-[#334155]">Fond des cases</span>
@@ -881,18 +972,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             >
               Type de tissage
             </label>
-            <select
-              id="inspector-weaving-type"
-              value={weavingType}
-              onChange={(e) =>
-                onChangeWeavingType(e.target.value as WeavingType)
-              }
-              data-testid="weaving-type-select"
-              className="w-full px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-            >
-              <option value="loom">Tissage sur métier</option>
-              <option value="peyote">Tissage peyote</option>
-            </select>
+            <div className="flex items-center gap-2.5">
+              <WeavingTypeIllustration type={weavingType} className="w-10 h-10 shrink-0" />
+              <select
+                id="inspector-weaving-type"
+                value={weavingType}
+                onChange={(e) =>
+                  onChangeWeavingType(e.target.value as WeavingType)
+                }
+                data-testid="weaving-type-select"
+                className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+              >
+                <option value="loom">Tissage sur métier</option>
+                <option value="peyote">Tissage peyote</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-2 pt-1">

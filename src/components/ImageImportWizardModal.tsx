@@ -33,8 +33,11 @@ import {
 import {
   areAdjustmentsDefault,
   canPlaceBeadItem,
+  clampGridSize,
   DEFAULT_IMAGE_ADJUSTMENTS,
   getShapeSvgPath,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
   isPatronCellActive,
   SHAPE_CATALOG,
 } from '../utils/patternEngine';
@@ -364,8 +367,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
     nextRows: number,
     forceFullTarget = false
   ) => {
-    const safeCols = Math.max(5, Math.min(48, nextCols));
-    const safeRows = Math.max(5, Math.min(48, nextRows));
+    const safeCols = clampGridSize(nextCols);
+    const safeRows = clampGridSize(nextRows);
     const wasFullCols = targetCols === wizardGridCols;
     const wasFullRows = targetRows === wizardGridRows;
 
@@ -561,13 +564,13 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               [
                 { cols: gridCols, rows: gridRows, label: `${gridCols}×${gridRows}` },
                 { cols: 12, rows: 12, label: '12×12' },
-                { cols: 20, rows: 20, label: '20×20' },
-                { cols: 32, rows: 32, label: '32×32' },
+                { cols: 24, rows: 24, label: '24×24' },
                 { cols: 48, rows: 48, label: '48×48' },
+                { cols: 100, rows: 100, label: '100×100' },
               ].map((p) => [`${p.cols}x${p.rows}`, p])
             ).values()
           )
-            .slice(0, 4)
+            .slice(0, 5)
             .map((preset) => {
               const active =
                 wizardGridCols === preset.cols &&
@@ -600,8 +603,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               shortLabel: 'Colonnes',
               value: wizardGridCols,
               defaultValue: gridCols,
-              min: 5,
-              max: 48,
+              min: GRID_SIZE_MIN,
+              max: GRID_SIZE_MAX,
               unit: ' col.',
               icon: <Columns3 className="w-4 h-4" aria-hidden="true" />,
               onChange: (val) => updateWizardGridSize(val, wizardGridRows),
@@ -612,8 +615,8 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
               shortLabel: 'Lignes',
               value: wizardGridRows,
               defaultValue: gridRows,
-              min: 5,
-              max: 48,
+              min: GRID_SIZE_MIN,
+              max: GRID_SIZE_MAX,
               unit: ' lig.',
               icon: <Rows3 className="w-4 h-4" aria-hidden="true" />,
               onChange: (val) => updateWizardGridSize(wizardGridCols, val),

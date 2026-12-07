@@ -209,18 +209,7 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
 
       {/* Single Shared Centered-Needle Scrubbable Tick Ruler */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between px-0.5">
-          <span
-            id={`${idPrefix}-ruler-label`}
-            className="text-[11px] font-medium text-[#334155]"
-          >
-            {activeOption.label}
-          </span>
-          <span className="font-mono-num text-[11px] font-semibold text-[#1D4ED8]">
-            {activeOption.value}
-            {activeOption.unit}
-          </span>
-        </div>
+       
 
         <div
           role="slider"

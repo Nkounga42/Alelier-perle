@@ -30,6 +30,7 @@ interface LeftLibraryPanelProps {
   toolMode: BeadToolMode;
   activeShape: ShapeKind;
   activeColor: string;
+  colorHistory?: string[];
   items: BeadItem[];
   activeCellCount: number;
   onChangeToolMode: (mode: BeadToolMode) => void;
@@ -51,6 +52,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   toolMode,
   activeShape,
   activeColor,
+  colorHistory,
   items,
   activeCellCount,
   onChangeToolMode,
@@ -348,6 +350,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                 </span>
                 <BeadColorPalette
                   color={activeColor}
+                  historySwatches={colorHistory}
                   onChange={(hex) => onSelectColor(hex)}
                   ariaLabelPrefix="Couleur de perle"
                 />

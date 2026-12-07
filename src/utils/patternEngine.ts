@@ -429,11 +429,27 @@ export function fillEmptyCellsWithMotif(
 }
 
 export const GRID_SIZE_MIN = 5;
-export const GRID_SIZE_MAX = 48;
+export const GRID_SIZE_MAX = 100;
 
 export function clampGridSize(value: number): number {
   if (!Number.isFinite(value)) return GRID_SIZE_MIN;
   return Math.min(GRID_SIZE_MAX, Math.max(GRID_SIZE_MIN, Math.round(value)));
+}
+
+/**
+ * Converts a real-world object size (cm) and bead diameter (mm)
+ * into a bead grid dimension (number of beads on each axis).
+ */
+export function computeBeadGridSize(
+  widthCm: number,
+  heightCm: number,
+  beadSizeMm: number
+): { cols: number; rows: number } {
+  const beadMm = beadSizeMm > 0 ? beadSizeMm : 6;
+  return {
+    cols: clampGridSize(Math.round((widthCm * 10) / beadMm)),
+    rows: clampGridSize(Math.round((heightCm * 10) / beadMm)),
+  };
 }
 
 export function buildStarterSacBeads(
@@ -680,6 +696,34 @@ export function summarizeBeadInventory(
   }
 
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+/**
+ * Returns the colors actually used by shape beads on the canvas,
+ * ordered by frequency (desc) then first appearance. Used to seed
+ * the "project colors" history row in the bead color palette.
+ */
+export function getCanvasColorHistory(
+  items: BeadItem[],
+  limit = 12
+): string[] {
+  const counts = new Map<string, number>();
+  const firstSeen: string[] = [];
+
+  for (const item of items) {
+    if (item.kind !== 'shape') continue;
+    const hex = (item.color ?? '').trim().toUpperCase();
+    if (!/^#[0-9A-F]{6}$/i.test(hex)) continue;
+    const key = hex.toUpperCase();
+    if (!counts.has(key)) firstSeen.push(key);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return firstSeen
+    .map((hex, index) => ({ hex, index, count: counts.get(hex) ?? 0 }))
+    .sort((a, b) => b.count - a.count || a.index - b.index)
+    .slice(0, Math.max(0, limit))
+    .map((entry) => entry.hex);
 }
 
 // Undo / Redo History Engine

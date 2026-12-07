@@ -38,6 +38,7 @@ import {
   clampFloatingPalettePosition,
   DEFAULT_IMAGE_ADJUSTMENTS,
   findItemAtCell,
+  getCanvasColorHistory,
   getCellsInSelectionRect,
   getShapeSvgPath,
   isPatronCellActive,
@@ -193,6 +194,21 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     y: number;
     cell: GridCellCoord | null;
   } | null>(null);
+
+  const colorHistory = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const hex of [
+      activeColor,
+      ...getCanvasColorHistory(project.items, 16),
+    ]) {
+      const key = (hex ?? '').toUpperCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(key);
+    }
+    return merged.slice(0, 12);
+  }, [project.items, activeColor]);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -1806,6 +1822,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
               <span className="text-[11px] font-medium text-[#64748B]">Couleurs</span>
               <BeadColorPalette
                 color={activeColor}
+                historySwatches={colorHistory}
                 onChange={(hex) => onSelectColor(hex)}
                 onAfterSwatchPick={() => setContextPalette(null)}
                 compact

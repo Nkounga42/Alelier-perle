@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { PatronTemplate, WeavingType } from '../types/studio';
+import { WeavingTypeIllustration } from './WeavingTypeIllustration';
 import {
   clampGridSize,
+  computeBeadGridSize,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,
   isPatronCellActive,
@@ -33,12 +35,34 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
 }) => {
   const [colsDraft, setColsDraft] = useState(String(gridCols));
   const [rowsDraft, setRowsDraft] = useState(String(gridRows));
+  const [realWidthCm, setRealWidthCm] = useState('');
+  const [realHeightCm, setRealHeightCm] = useState('');
+  const [beadSizeMmDraft, setBeadSizeMmDraft] = useState('6');
 
   useEffect(() => {
     if (!isOpen) return;
     setColsDraft(String(gridCols));
     setRowsDraft(String(gridRows));
+    setRealWidthCm('');
+    setRealHeightCm('');
+    setBeadSizeMmDraft('6');
   }, [isOpen, gridCols, gridRows]);
+
+  const handleComputeFromRealSize = () => {
+    const widthCm = parseFloat(realWidthCm);
+    const heightCm = parseFloat(realHeightCm);
+    const beadMm = parseFloat(beadSizeMmDraft);
+    if (
+      !Number.isFinite(widthCm) || widthCm <= 0 ||
+      !Number.isFinite(heightCm) || heightCm <= 0 ||
+      !Number.isFinite(beadMm) || beadMm <= 0
+    ) {
+      return;
+    }
+    const { cols, rows } = computeBeadGridSize(widthCm, heightCm, beadMm);
+    setColsDraft(String(cols));
+    setRowsDraft(String(rows));
+  };
 
   const effectiveCols = (() => {
     const parsed = parseInt(colsDraft, 10);
@@ -78,7 +102,7 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden"
           >
         {/* Simplified Header */}
         <div className="px-6 py-4 flex items-center justify-between gap-4">
@@ -95,75 +119,14 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
           </button>
         </div>
 
-        {/* Project Settings: Weaving Type + Bead Grid Size */}
-        <div className="px-6 pb-3 flex flex-wrap items-end gap-x-6 gap-y-3">
-          <div className="space-y-1">
-            <label
-              htmlFor="library-weaving-type"
-              className="block text-xs font-medium text-[#64748B]"
+        {/* Cards Grid + Settings Sidebar */}
+        <div className="flex-1 flex flex-col sm:flex-row min-h-0 overflow-hidden">
+          {/* Simplified Clickable Cards Grid (No Categories) */}
+          <div className="flex-1 overflow-y-auto px-6 pb-6 pt-1 min-h-0">
+            <div
+              data-testid="template-cards-grid"
+              className="grid grid-cols-2 lg:grid-cols-3 gap-4"
             >
-              Type de tissage
-            </label>
-            <select
-              id="library-weaving-type"
-              value={activeWeavingType}
-              onChange={(e) =>
-                onSelectWeavingType(e.target.value as WeavingType)
-              }
-              data-testid="library-weaving-type-select"
-              className="px-3 py-1.5 text-xs rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-            >
-              <option value="loom">Tissage sur métier</option>
-              <option value="peyote">Tissage peyote</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <span className="block text-xs font-medium text-[#64748B]">
-              Nombre de perles
-            </span>
-            <div className="flex items-center gap-2">
-              <label htmlFor="library-grid-cols" className="flex items-center gap-1.5 text-xs text-[#334155]">
-                <span className="font-medium">X</span>
-                <input
-                  id="library-grid-cols"
-                  type="number"
-                  inputMode="numeric"
-                  min={GRID_SIZE_MIN}
-                  max={GRID_SIZE_MAX}
-                  value={colsDraft}
-                  onChange={(e) => setColsDraft(e.target.value)}
-                  onBlur={() => setColsDraft(String(effectiveCols))}
-                  data-testid="library-grid-cols-input"
-                  className="w-16 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-                />
-              </label>
-              <span className="text-[#64748B] text-xs" aria-hidden="true">×</span>
-              <label htmlFor="library-grid-rows" className="flex items-center gap-1.5 text-xs text-[#334155]">
-                <span className="font-medium">Y</span>
-                <input
-                  id="library-grid-rows"
-                  type="number"
-                  inputMode="numeric"
-                  min={GRID_SIZE_MIN}
-                  max={GRID_SIZE_MAX}
-                  value={rowsDraft}
-                  onChange={(e) => setRowsDraft(e.target.value)}
-                  onBlur={() => setRowsDraft(String(effectiveRows))}
-                  data-testid="library-grid-rows-input"
-                  className="w-16 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-
-        {/* Simplified Clickable Cards Grid (No Categories) */}
-        <div className="flex-1 overflow-y-auto px-6 pb-6 pt-1 space-y-6">
-          <div
-            data-testid="template-cards-grid"
-            className="grid grid-cols-2 sm:grid-cols-3 gap-4"
-          >
             {PATRON_TEMPLATES.map((tpl) => (
               <TemplateCard
                 key={tpl.id}
@@ -175,7 +138,134 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
                 }}
               />
             ))}
+            </div>
           </div>
+
+          {/* Project Settings Sidebar */}
+          <aside
+            aria-label="Paramètres du projet"
+            className="sm:w-60 shrink-0 border-t sm:border-t-0 sm:border-l border-[#F1F5F9] px-4 py-3 space-y-4 overflow-y-auto"
+          >
+            <div className="space-y-1">
+              <label
+                htmlFor="library-weaving-type"
+                className="block text-xs font-medium text-[#64748B]"
+              >
+                Type de tissage
+              </label>
+              <div className="flex items-center gap-2">
+                <WeavingTypeIllustration type={activeWeavingType} className="w-9 h-9 shrink-0" />
+                <select
+                  id="library-weaving-type"
+                  value={activeWeavingType}
+                  onChange={(e) =>
+                    onSelectWeavingType(e.target.value as WeavingType)
+                  }
+                  data-testid="library-weaving-type-select"
+                  className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                >
+                  <option value="loom">Tissage sur métier</option>
+                  <option value="peyote">Tissage peyote</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="block text-xs font-medium text-[#64748B]">
+                Nombre de perles
+              </span>
+              <div className="flex items-center gap-2">
+                <label htmlFor="library-grid-cols" className="flex items-center gap-1.5 text-xs text-[#334155]">
+                  <span className="font-medium">X</span>
+                  <input
+                    id="library-grid-cols"
+                    type="number"
+                    inputMode="numeric"
+                    min={GRID_SIZE_MIN}
+                    max={GRID_SIZE_MAX}
+                    value={colsDraft}
+                    onChange={(e) => setColsDraft(e.target.value)}
+                    onBlur={() => setColsDraft(String(effectiveCols))}
+                    data-testid="library-grid-cols-input"
+                    className="w-14 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                  />
+                </label>
+                <span className="text-[#64748B] text-xs" aria-hidden="true">×</span>
+                <label htmlFor="library-grid-rows" className="flex items-center gap-1.5 text-xs text-[#334155]">
+                  <span className="font-medium">Y</span>
+                  <input
+                    id="library-grid-rows"
+                    type="number"
+                    inputMode="numeric"
+                    min={GRID_SIZE_MIN}
+                    max={GRID_SIZE_MAX}
+                    value={rowsDraft}
+                    onChange={(e) => setRowsDraft(e.target.value)}
+                    onBlur={() => setRowsDraft(String(effectiveRows))}
+                    data-testid="library-grid-rows-input"
+                    className="w-14 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-[#64748B]">
+                Depuis une taille réelle
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <label htmlFor="library-real-width" className="space-y-0.5">
+                  <span className="block text-[10px] font-medium text-[#94A3B8]">L (cm)</span>
+                  <input
+                    id="library-real-width"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={0.5}
+                    value={realWidthCm}
+                    onChange={(e) => setRealWidthCm(e.target.value)}
+                    placeholder="12"
+                    className="w-full px-1.5 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                  />
+                </label>
+                <label htmlFor="library-real-height" className="space-y-0.5">
+                  <span className="block text-[10px] font-medium text-[#94A3B8]">H (cm)</span>
+                  <input
+                    id="library-real-height"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={0.5}
+                    value={realHeightCm}
+                    onChange={(e) => setRealHeightCm(e.target.value)}
+                    placeholder="8"
+                    className="w-full px-1.5 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                  />
+                </label>
+                <label htmlFor="library-bead-size" className="space-y-0.5">
+                  <span className="block text-[10px] font-medium text-[#94A3B8]">Ø (mm)</span>
+                  <input
+                    id="library-bead-size"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={0.5}
+                    value={beadSizeMmDraft}
+                    onChange={(e) => setBeadSizeMmDraft(e.target.value)}
+                    className="w-full px-1.5 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={handleComputeFromRealSize}
+                data-testid="library-compute-grid"
+                className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors"
+              >
+                Calculer
+              </button>
+            </div>
+          </aside>
         </div>
       </motion.div>
     </motion.div>
