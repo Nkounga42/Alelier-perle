@@ -10,6 +10,8 @@ export type ShapeKind =
 
 export type RepeatMode = 'grid' | 'brick' | 'mirror';
 
+export type WeavingType = 'loom' | 'peyote';
+
 export type BeadToolMode = 'draw' | 'paint' | 'select' | 'erase';
 
 export interface ImageColorAdjustments {
@@ -75,6 +77,7 @@ export interface ProjectState {
   gridRows: number;
   showThreads: boolean;
   showGrid: boolean;
+  weavingType: WeavingType;
   items: BeadItem[];
 }
 

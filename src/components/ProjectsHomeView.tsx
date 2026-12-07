@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ProjectState, SavedProjectEntry } from '../types/studio';
+import { ProjectState, SavedProjectEntry, WeavingType } from '../types/studio';
 import {
   buildColorFilterString,
   encodeSharedProjectToken,
@@ -28,6 +28,8 @@ import {
 
 interface ProjectsHomeViewProps {
   projects: SavedProjectEntry[];
+  weavingType: WeavingType;
+  onChangeWeavingType: (weavingType: WeavingType) => void;
   onOpenProject: (entry: SavedProjectEntry) => void;
   onNewProjectClick: () => void;
   onImportNewProjectClick: () => void;
@@ -60,6 +62,8 @@ function clampMenuCoords(rawX: number, rawY: number): { x: number; y: number } {
 
 export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
   projects,
+  weavingType,
+  onChangeWeavingType,
   onOpenProject,
   onNewProjectClick,
   onImportNewProjectClick,
@@ -205,6 +209,8 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+         
+
           <button
             type="button"
             onClick={onImportNewProjectClick}

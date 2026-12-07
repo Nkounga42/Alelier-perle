@@ -28,6 +28,7 @@ import {
   PatronTemplate,
   ProjectState,
   ShapeKind,
+  WeavingType,
 } from '../types/studio';
 import {
   areAdjustmentsDefault,
@@ -83,6 +84,15 @@ interface WorkspaceCanvasProps {
 const CELL_SIZE = 100;
 const PALETTE_WIDTH = 264;
 const PALETTE_HEIGHT = 430;
+
+function getPeyoteOffset(col: number, row: number): { offsetX: number; offsetY: number } {
+  // En tissage peyote, les rangs pairs sont décalés de la moitié d'une cellule
+  const isEvenRow = row % 2 === 0;
+  return {
+    offsetX: isEvenRow ? CELL_SIZE / 2 : 0,
+    offsetY: 0,
+  };
+}
 
 function shouldShowRulerNumber(
   num: number,
@@ -396,23 +406,32 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     for (let r = 1; r <= project.gridRows; r++) {
       for (let c = 1; c <= project.gridCols; c++) {
         if (!activeSet.has(`${c}-${r}`)) continue;
-        const cx = (c - 0.5) * CELL_SIZE;
-        const cy = (r - 0.5) * CELL_SIZE;
+        const { offsetX: ox1, offsetY: oy1 } = project.weavingType === 'peyote'
+          ? getPeyoteOffset(c, r)
+          : { offsetX: 0, offsetY: 0 };
+        const cx = (c - 0.5) * CELL_SIZE + ox1;
+        const cy = (r - 0.5) * CELL_SIZE + oy1;
         if (activeSet.has(`${c + 1}-${r}`)) {
+          const { offsetX: ox2, offsetY: oy2 } = project.weavingType === 'peyote'
+            ? getPeyoteOffset(c + 1, r)
+            : { offsetX: 0, offsetY: 0 };
           segments.push({
             x1: cx,
             y1: cy,
-            x2: cx + CELL_SIZE,
+            x2: (c + 0.5) * CELL_SIZE + ox2,
             y2: cy,
             key: `h-${c}-${r}`,
           });
         }
         if (activeSet.has(`${c}-${r + 1}`)) {
+          const { offsetX: ox2, offsetY: oy2 } = project.weavingType === 'peyote'
+            ? getPeyoteOffset(c, r + 1)
+            : { offsetX: 0, offsetY: 0 };
           segments.push({
             x1: cx,
             y1: cy,
             x2: cx,
-            y2: cy + CELL_SIZE,
+            y2: (r + 0.5) * CELL_SIZE + oy2,
             key: `v-${c}-${r}`,
           });
         }
@@ -1108,11 +1127,23 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     </pattern>
                   </defs>
 
+                  {/* Background fill with hatch pattern */}
+                  <rect
+                    x="0"
+                    y="0"
+                    width={virtualWidth}
+                    height={virtualHeight}
+                    fill="url(#inactive-cell-hatch)"
+                  />
+
                   {/* Object Mask Grid Cells */}
                   <g>
                     {cells.map(({ c, r, active }) => {
-                      const x = (c - 1) * CELL_SIZE;
-                      const y = (r - 1) * CELL_SIZE;
+                      const { offsetX, offsetY } = project.weavingType === 'peyote'
+                        ? getPeyoteOffset(c, r)
+                        : { offsetX: 0, offsetY: 0 };
+                      const x = (c - 1) * CELL_SIZE + offsetX;
+                      const y = (r - 1) * CELL_SIZE + offsetY;
                       return (
                         <g
                           key={`cell-${c}-${r}`}
@@ -1154,6 +1185,31 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                       );
                     })}
                   </g>
+
+                  {/* Peyote offset fill for empty space */}
+                  {project.weavingType === 'peyote' && (
+                    <g>
+                      {cells
+                        .filter(({ c, r }) => r % 2 === 0 && c === project.gridCols)
+                        .map(({ c, r }) => {
+                          const { offsetX } = getPeyoteOffset(c, r);
+                          const x = (c - 1) * CELL_SIZE + offsetX + CELL_SIZE;
+                          const y = (r - 1) * CELL_SIZE;
+                          return (
+                            <rect
+                              key={`peyote-fill-${c}-${r}`}
+                              x={x}
+                              y={y}
+                              width={CELL_SIZE / 2}
+                              height={CELL_SIZE}
+                              fill="url(#inactive-cell-hatch)"
+                              stroke={project.showGrid ? 'rgba(148, 163, 184, 0.28)' : 'none'}
+                              strokeWidth={project.showGrid ? 2 : 0}
+                            />
+                          );
+                        })}
+                    </g>
+                  )}
 
                   {/* Bead Weaving Thread Guides (Underlay: structural joins between placed beads, or blueprint when empty) */}
                   {project.showThreads && (
@@ -1207,8 +1263,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                   {/* Non-overlapping Beads & Placed Images */}
                   <g>
                     {project.items.map((item) => {
-                      const cx = (item.col - 1 + item.colSpan / 2) * CELL_SIZE;
-                      const cy = (item.row - 1 + item.rowSpan / 2) * CELL_SIZE;
+                      const { offsetX, offsetY } = project.weavingType === 'peyote'
+                        ? getPeyoteOffset(item.col, item.row)
+                        : { offsetX: 0, offsetY: 0 };
+                      const cx = (item.col - 1 + item.colSpan / 2) * CELL_SIZE + offsetX;
+                      const cy = (item.row - 1 + item.rowSpan / 2) * CELL_SIZE + offsetY;
                       const boxW = item.colSpan * CELL_SIZE * (item.cellScale / 100);
                       const boxH = item.rowSpan * CELL_SIZE * (item.cellScale / 100);
                       const opacity = Math.max(0, Math.min(1, item.opacity / 100));
@@ -1386,20 +1445,25 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                   {/* Selected Cells Highlight Overlays */}
                   {selectedCells.length > 0 && (
                     <g pointerEvents="none">
-                      {selectedCells.map((cell) => (
-                        <rect
-                          key={`sel-${cell.col}-${cell.row}`}
-                          data-selected-cell={`${cell.col}-${cell.row}`}
-                          x={(cell.col - 1) * CELL_SIZE + 3}
-                          y={(cell.row - 1) * CELL_SIZE + 3}
-                          width={CELL_SIZE - 6}
-                          height={CELL_SIZE - 6}
-                          fill="rgba(37, 99, 235, 0.14)"
-                          stroke="#2563EB"
-                          strokeWidth={4}
-                          rx={5}
-                        />
-                      ))}
+                      {selectedCells.map((cell) => {
+                        const { offsetX, offsetY } = project.weavingType === 'peyote'
+                          ? getPeyoteOffset(cell.col, cell.row)
+                          : { offsetX: 0, offsetY: 0 };
+                        return (
+                          <rect
+                            key={`sel-${cell.col}-${cell.row}`}
+                            data-selected-cell={`${cell.col}-${cell.row}`}
+                            x={(cell.col - 1) * CELL_SIZE + offsetX + 3}
+                            y={(cell.row - 1) * CELL_SIZE + offsetY + 3}
+                            width={CELL_SIZE - 6}
+                            height={CELL_SIZE - 6}
+                            fill="rgba(37, 99, 235, 0.14)"
+                            stroke="#2563EB"
+                            strokeWidth={4}
+                            rx={5}
+                          />
+                        );
+                      })}
                     </g>
                   )}
 

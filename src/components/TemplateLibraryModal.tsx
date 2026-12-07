@@ -1,8 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
-import { PatronTemplate } from '../types/studio';
+import { PatronTemplate, WeavingType } from '../types/studio';
 import {
+  clampGridSize,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
   isPatronCellActive,
   PATRON_TEMPLATES,
 } from '../utils/patternEngine';
@@ -10,16 +13,41 @@ import {
 interface TemplateLibraryModalProps {
   isOpen: boolean;
   activeTemplateId: string;
-  onSelectTemplate: (templateId: string) => void;
+  activeWeavingType: WeavingType;
+  gridCols: number;
+  gridRows: number;
+  onSelectTemplate: (templateId: string, gridCols: number, gridRows: number) => void;
+  onSelectWeavingType: (weavingType: WeavingType) => void;
   onClose: () => void;
 }
 
 export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
   isOpen,
   activeTemplateId,
+  activeWeavingType,
+  gridCols,
+  gridRows,
   onSelectTemplate,
+  onSelectWeavingType,
   onClose,
 }) => {
+  const [colsDraft, setColsDraft] = useState(String(gridCols));
+  const [rowsDraft, setRowsDraft] = useState(String(gridRows));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setColsDraft(String(gridCols));
+    setRowsDraft(String(gridRows));
+  }, [isOpen, gridCols, gridRows]);
+
+  const effectiveCols = (() => {
+    const parsed = parseInt(colsDraft, 10);
+    return Number.isNaN(parsed) ? gridCols : clampGridSize(parsed);
+  })();
+  const effectiveRows = (() => {
+    const parsed = parseInt(rowsDraft, 10);
+    return Number.isNaN(parsed) ? gridRows : clampGridSize(parsed);
+  })();
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -67,6 +95,69 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
           </button>
         </div>
 
+        {/* Project Settings: Weaving Type + Bead Grid Size */}
+        <div className="px-6 pb-3 flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="library-weaving-type"
+              className="block text-xs font-medium text-[#64748B]"
+            >
+              Type de tissage
+            </label>
+            <select
+              id="library-weaving-type"
+              value={activeWeavingType}
+              onChange={(e) =>
+                onSelectWeavingType(e.target.value as WeavingType)
+              }
+              data-testid="library-weaving-type-select"
+              className="px-3 py-1.5 text-xs rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+            >
+              <option value="loom">Tissage sur métier</option>
+              <option value="peyote">Tissage peyote</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <span className="block text-xs font-medium text-[#64748B]">
+              Nombre de perles
+            </span>
+            <div className="flex items-center gap-2">
+              <label htmlFor="library-grid-cols" className="flex items-center gap-1.5 text-xs text-[#334155]">
+                <span className="font-medium">X</span>
+                <input
+                  id="library-grid-cols"
+                  type="number"
+                  inputMode="numeric"
+                  min={GRID_SIZE_MIN}
+                  max={GRID_SIZE_MAX}
+                  value={colsDraft}
+                  onChange={(e) => setColsDraft(e.target.value)}
+                  onBlur={() => setColsDraft(String(effectiveCols))}
+                  data-testid="library-grid-cols-input"
+                  className="w-16 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+              </label>
+              <span className="text-[#64748B] text-xs" aria-hidden="true">×</span>
+              <label htmlFor="library-grid-rows" className="flex items-center gap-1.5 text-xs text-[#334155]">
+                <span className="font-medium">Y</span>
+                <input
+                  id="library-grid-rows"
+                  type="number"
+                  inputMode="numeric"
+                  min={GRID_SIZE_MIN}
+                  max={GRID_SIZE_MAX}
+                  value={rowsDraft}
+                  onChange={(e) => setRowsDraft(e.target.value)}
+                  onBlur={() => setRowsDraft(String(effectiveRows))}
+                  data-testid="library-grid-rows-input"
+                  className="w-16 px-2 py-1.5 text-xs text-center font-mono-num rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+
         {/* Simplified Clickable Cards Grid (No Categories) */}
         <div className="flex-1 overflow-y-auto px-6 pb-6 pt-1 space-y-6">
           <div
@@ -79,7 +170,7 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
                 template={tpl}
                 isActive={tpl.id === activeTemplateId}
                 onOpen={() => {
-                  onSelectTemplate(tpl.id);
+                  onSelectTemplate(tpl.id, effectiveCols, effectiveRows);
                   onClose();
                 }}
               />

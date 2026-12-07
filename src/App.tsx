@@ -25,12 +25,14 @@ import {
   ProjectState,
   SavedProjectEntry,
   ShapeKind,
+  WeavingType,
 } from './types/studio';
 import { exportProjectFile } from './utils/canvasExporter';
 import {
   buildProjectCopyPayload,
   buildStarterSacBeads,
   canPlaceBeadItem,
+  clampGridSize,
   createBeadItem,
   createHistory,
   CURATED_BEAD_PALETTE,
@@ -107,6 +109,13 @@ export default function App() {
   );
 
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
+  const [selectedWeavingType, setSelectedWeavingType] = useState<WeavingType>('loom');
+  const [newProjectGrid, setNewProjectGrid] = useState<{ cols: number; rows: number }>(
+    () => {
+      const tpl = getTemplateById('planche-libre');
+      return { cols: tpl.defaultCols, rows: tpl.defaultRows };
+    }
+  );
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isUnsavedModalOpen, setIsUnsavedModalOpen] = useState(false);
   const [importQueue, setImportQueue] = useState<ImportedImageCandidate[]>([]);
@@ -837,17 +846,24 @@ export default function App() {
   }, []);
 
   const handleCreateNewProjectFromTemplate = useCallback(
-    (templateId: string) => {
+    (templateId: string, cols?: number, rows?: number) => {
       const tpl = getTemplateById(templateId);
+      const nextCols = clampGridSize(cols ?? tpl.defaultCols);
+      const nextRows = clampGridSize(rows ?? tpl.defaultRows);
       const nextState: ProjectState = {
         templateId,
         backgroundColor: '#FFFFFF',
-        gridCols: tpl.defaultCols,
-        gridRows: tpl.defaultRows,
-        showThreads: true,
+        gridCols: nextCols,
+        gridRows: nextRows,
+        showThreads: false,
         showGrid: true,
-        items: templateId === 'sac-main-perle' ? buildStarterSacBeads() : [],
+        weavingType: selectedWeavingType,
+        items:
+          templateId === 'sac-main-perle'
+            ? buildStarterSacBeads(nextCols, nextRows)
+            : [],
       };
+      setNewProjectGrid({ cols: nextCols, rows: nextRows });
       const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       committedSnapshotRef.current = nextState;
       liveProjectRef.current = nextState;
@@ -860,7 +876,7 @@ export default function App() {
       setScreen('editor');
       showToast(`Nouveau projet « ${tpl.name} » prêt.`);
     },
-    [showToast]
+    [selectedWeavingType, showToast]
   );
 
   const handleDuplicateProject = useCallback(
@@ -965,8 +981,9 @@ export default function App() {
       backgroundColor: '#FFFFFF',
       gridCols: 20,
       gridRows: 20,
-      showThreads: true,
+      showThreads: false,
       showGrid: true,
+      weavingType: selectedWeavingType,
       items: [],
     };
     const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -980,23 +997,27 @@ export default function App() {
     setSelectedCells([]);
     setScreen('editor');
     window.setTimeout(() => fileInputRef.current?.click(), 50);
-  }, []);
+  }, [selectedWeavingType]);
 
   const handleSelectTemplate = useCallback(
-    (templateId: string) => {
+    (templateId: string, cols?: number, rows?: number) => {
       if (screen === 'home') {
-        handleCreateNewProjectFromTemplate(templateId);
+        handleCreateNewProjectFromTemplate(templateId, cols, rows);
         return;
       }
       const tpl = getTemplateById(templateId);
+      const nextCols = clampGridSize(cols ?? tpl.defaultCols);
+      const nextRows = clampGridSize(rows ?? tpl.defaultRows);
       applyProjectChange((prev) => {
         const nextItems =
-          templateId === 'sac-main-perle' ? buildStarterSacBeads() : [];
+          templateId === 'sac-main-perle'
+            ? buildStarterSacBeads(nextCols, nextRows)
+            : [];
         return {
           ...prev,
           templateId,
-          gridCols: tpl.defaultCols,
-          gridRows: tpl.defaultRows,
+          gridCols: nextCols,
+          gridRows: nextRows,
           items: nextItems,
         };
       }, true);
@@ -1004,6 +1025,25 @@ export default function App() {
       showToast(`Patron « ${tpl.name} » appliqué.`);
     },
     [screen, handleCreateNewProjectFromTemplate, applyProjectChange, showToast]
+  );
+
+  const handleChangeWeavingType = useCallback((weavingType: WeavingType) => {
+    setSelectedWeavingType(weavingType);
+    applyProjectChange(
+      (prev) => ({ ...prev, weavingType }),
+      true
+    );
+  }, [applyProjectChange]);
+
+  const handleLibraryWeavingType = useCallback(
+    (weavingType: WeavingType) => {
+      if (screen === 'home') {
+        setSelectedWeavingType(weavingType);
+        return;
+      }
+      handleChangeWeavingType(weavingType);
+    },
+    [screen, handleChangeWeavingType]
   );
 
   const handleChangeGridSize = useCallback(
@@ -1073,6 +1113,8 @@ export default function App() {
             >
               <ProjectsHomeView
                 projects={projects}
+                weavingType={selectedWeavingType}
+                onChangeWeavingType={setSelectedWeavingType}
                 onOpenProject={handleOpenProject}
                 onNewProjectClick={() => setIsTemplatesOpen(true)}
                 onImportNewProjectClick={handleImportNewProjectClick}
@@ -1191,6 +1233,7 @@ export default function App() {
                 template={activeTemplate}
                 showGrid={project.showGrid}
                 showThreads={project.showThreads}
+                weavingType={project.weavingType}
                 onRenameProject={handleRenameActiveProject}
                 onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
                 onUpdateItem={handleUpdateItem}
@@ -1208,6 +1251,7 @@ export default function App() {
                   )
                 }
                 onChangeGridSize={handleChangeGridSize}
+                onChangeWeavingType={handleChangeWeavingType}
                 onToggleGrid={() =>
                   applyProjectChange(
                     (prev) => ({ ...prev, showGrid: !prev.showGrid }),
@@ -1258,6 +1302,7 @@ export default function App() {
                       template={activeTemplate}
                       showGrid={project.showGrid}
                       showThreads={project.showThreads}
+                      weavingType={project.weavingType}
                       onRenameProject={handleRenameActiveProject}
                       onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
                       onUpdateItem={handleUpdateItem}
@@ -1275,6 +1320,7 @@ export default function App() {
                         )
                       }
                       onChangeGridSize={handleChangeGridSize}
+                      onChangeWeavingType={handleChangeWeavingType}
                       onToggleGrid={() =>
                         applyProjectChange(
                           (prev) => ({ ...prev, showGrid: !prev.showGrid }),
@@ -1307,7 +1353,11 @@ export default function App() {
       <TemplateLibraryModal
         isOpen={isTemplatesOpen}
         activeTemplateId={screen === 'editor' ? project.templateId : ''}
+        activeWeavingType={screen === 'editor' ? project.weavingType : selectedWeavingType}
+        gridCols={screen === 'editor' ? project.gridCols : newProjectGrid.cols}
+        gridRows={screen === 'editor' ? project.gridRows : newProjectGrid.rows}
         onSelectTemplate={handleSelectTemplate}
+        onSelectWeavingType={handleLibraryWeavingType}
         onClose={() => setIsTemplatesOpen(false)}
       />
 

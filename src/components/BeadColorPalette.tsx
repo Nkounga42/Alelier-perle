@@ -30,8 +30,8 @@ export const BeadColorPalette: React.FC<BeadColorPaletteProps> = ({
       {/* Nuancier (react-colorful) affiché directement */}
       <div
         data-testid={compact ? 'palette-color-picker' : 'bead-color-picker'}
-        className={`bg-[#F5F6F8] rounded-xl space-y-2 studio-color-picker ${
-          compact ? 'p-2 studio-color-picker--compact' : 'p-2.5'
+        className={`space-y-2 studio-color-picker mb-8 ${
+          compact ? ' studio-color-picker--compact' : ''
         }`}
       >
         <HexColorPicker

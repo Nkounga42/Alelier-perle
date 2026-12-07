@@ -428,17 +428,32 @@ export function fillEmptyCellsWithMotif(
   };
 }
 
-export function buildStarterSacBeads(): BeadItem[] {
+export const GRID_SIZE_MIN = 5;
+export const GRID_SIZE_MAX = 48;
+
+export function clampGridSize(value: number): number {
+  if (!Number.isFinite(value)) return GRID_SIZE_MIN;
+  return Math.min(GRID_SIZE_MAX, Math.max(GRID_SIZE_MIN, Math.round(value)));
+}
+
+export function buildStarterSacBeads(
+  gridCols = 12,
+  gridRows = 12
+): BeadItem[] {
   const items: BeadItem[] = [];
-  const cols = 12;
-  const rows = 12;
+  const cols = gridCols;
+  const rows = gridRows;
+  const handleRows = Math.max(1, Math.floor(rows * 0.27));
+  const bodyTopRow = Math.min(rows, Math.max(handleRows + 1, Math.round(rows / 3)));
+  const leftEdgeCol = Math.max(1, Math.round(cols * 0.125));
+  const rightEdgeCol = Math.min(cols, Math.round(cols * 0.9));
 
   for (let r = 1; r <= rows; r++) {
     for (let c = 1; c <= cols; c++) {
       if (!isPatronCellActive('sac', c, r, cols, rows)) continue;
 
       // Top handle in warm wood/amber beads
-      if (r <= 3) {
+      if (r <= handleRows) {
         items.push({
           id: `bead-init-${r}-${c}`,
           name: 'Perle ronde',
@@ -458,7 +473,8 @@ export function buildStarterSacBeads(): BeadItem[] {
       }
 
       // Outer border of bag in deep sapphire beads, leaving center empty to customize
-      const isEdge = r === 4 || r === 12 || c === 2 || c === 11;
+      const isEdge =
+        r === bodyTopRow || r === rows || c === leftEdgeCol || c === rightEdgeCol;
       if (isEdge) {
         items.push({
           id: `bead-init-${r}-${c}`,
@@ -487,8 +503,9 @@ export const INITIAL_PROJECT_STATE: ProjectState = {
   backgroundColor: '#FFFFFF',
   gridCols: 12,
   gridRows: 12,
-  showThreads: true,
+  showThreads: false,
   showGrid: true,
+  weavingType: 'loom',
   items: buildStarterSacBeads(),
 };
 
@@ -1081,8 +1098,9 @@ export function buildSeedProjects(): SavedProjectEntry[] {
     backgroundColor: '#FFFFFF',
     gridCols: 11,
     gridRows: 10,
-    showThreads: true,
+    showThreads: false,
     showGrid: true,
+    weavingType: 'loom',
     items: coeurItems,
   };
 
@@ -1114,8 +1132,9 @@ export function buildSeedProjects(): SavedProjectEntry[] {
     backgroundColor: '#F8FAFC',
     gridCols: 14,
     gridRows: 6,
-    showThreads: true,
+    showThreads: false,
     showGrid: true,
+    weavingType: 'loom',
     items: braceletItems,
   };
 
@@ -1163,8 +1182,16 @@ export function loadProjectsFromStorage(
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const nonEmpty = parsed.filter(hasNonEmptyGrid);
-    if (nonEmpty.length !== parsed.length) {
+    // Migration: add weavingType to existing projects
+    const migrated = parsed.map((p: SavedProjectEntry) => ({
+      ...p,
+      state: {
+        ...p.state,
+        weavingType: p.state.weavingType || 'loom',
+      },
+    }));
+    const nonEmpty = migrated.filter(hasNonEmptyGrid);
+    if (nonEmpty.length !== migrated.length) {
       storage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(nonEmpty));
     }
     return nonEmpty;

@@ -31,6 +31,7 @@ import {
   ImageColorAdjustments,
   PatronTemplate,
   ShapeKind,
+  WeavingType,
 } from '../types/studio';
 import {
   areAdjustmentsDefault,
@@ -52,6 +53,7 @@ interface InspectorPanelProps {
   template: PatronTemplate;
   showGrid: boolean;
   showThreads: boolean;
+  weavingType: WeavingType;
   onRenameProject: (nextName: string) => void;
   onAttemptPlacementUpdate: (
     id: string,
@@ -71,6 +73,7 @@ interface InspectorPanelProps {
   onDeleteItem: (id: string) => void;
   onChangeBackground: (color: string) => void;
   onChangeGridSize: (gridCols: number, gridRows: number, commit?: boolean) => void;
+  onChangeWeavingType: (weavingType: WeavingType) => void;
   onToggleGrid: () => void;
   onToggleThreads: () => void;
   onOpenTemplates: () => void;
@@ -89,6 +92,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   template,
   showGrid,
   showThreads,
+  weavingType,
   onRenameProject,
   onAttemptPlacementUpdate,
   onUpdateItem,
@@ -101,6 +105,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onDeleteItem,
   onChangeBackground,
   onChangeGridSize,
+  onChangeWeavingType,
   onToggleGrid,
   onToggleThreads,
   onOpenTemplates,
@@ -867,6 +872,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               squareSwatches
               ariaLabelPrefix="Fond"
             />
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <label
+              htmlFor="inspector-weaving-type"
+              className="block text-xs text-[#334155]"
+            >
+              Type de tissage
+            </label>
+            <select
+              id="inspector-weaving-type"
+              value={weavingType}
+              onChange={(e) =>
+                onChangeWeavingType(e.target.value as WeavingType)
+              }
+              data-testid="weaving-type-select"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-[#F5F6F8] text-[#14181F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+            >
+              <option value="loom">Tissage sur métier</option>
+              <option value="peyote">Tissage peyote</option>
+            </select>
           </div>
 
           <div className="space-y-2 pt-1">

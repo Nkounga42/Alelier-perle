@@ -192,25 +192,20 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             </button>
           </div>
 
-          <div className="px-4 pb-4 pt-1 overflow-y-auto space-y-4">
+          <div className="px-4 pb-4 pt-1 overflow-y-auto  space-y-4">
             {openSheet === 'tools' && (
-              <section aria-labelledby="tool-mode-heading" className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span id="tool-mode-heading" className="text-[11px] text-[#64748B]">
-                    Mode de travail
-                  </span>
-                  <span className="text-[11px] text-[#64748B]">Sans superposition</span>
-                </div>
+              <section aria-labelledby="tool-mode-heading" className="space-y-2.5  ">
+                
 
-                <div className="grid grid-cols-4 gap-1.5 p-1.5 bg-[#F1F3F7] rounded-xl">
+                <div className="grid grid-cols-4      rounded-xl">
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('draw')}
                     aria-pressed={toolMode === 'draw'}
                     title={`Poser (${TOOL_SHORTCUTS.draw})`}
-                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+                    className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1  rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'draw'
-                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        ? 'bg-white text-[#1D4ED8]'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
@@ -234,7 +229,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     title={`Peindre (${TOOL_SHORTCUTS.paint})`}
                     className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'paint'
-                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        ? 'bg-white text-[#1D4ED8]'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
@@ -258,7 +253,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     title={`Sélection (${TOOL_SHORTCUTS.select})`}
                     className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'select'
-                        ? 'bg-white text-[#1D4ED8] shadow-xs'
+                        ? 'bg-white text-[#1D4ED8]'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
@@ -282,7 +277,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     title={`Gomme (${TOOL_SHORTCUTS.erase})`}
                     className={`relative aspect-square w-full flex flex-col items-center justify-center gap-1 p-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                       toolMode === 'erase'
-                        ? 'bg-white text-[#DC2626] shadow-xs'
+                        ? 'bg-white text-[#DC2626]'
                         : 'text-[#475569] hover:text-[#14181F]'
                     }`}
                   >
@@ -300,35 +295,13 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     <span className="truncate max-w-full">Gomme</span>
                   </button>
                 </div>
-
-                {toolMode === 'paint' && (
-                  <p className="text-[11px] text-[#475569] leading-snug">
-                    Cliquez ou glissez sur les perles posées pour changer leur couleur.
-                  </p>
-                )}
-
-                {toolMode === 'select' && (
-                  <p className="text-[11px] text-[#475569] leading-snug">
-                    Glissez pour une zone, cliquez pour 1 case (Ctrl+Maj pour ajouter).
-                  </p>
-                )}
-
-                {isMobileOrTablet && (
-                  <p className="text-[11px] text-[#64748B] leading-snug">
-                    Touchez Outils pour passer à l’outil suivant · Maintenez pour ouvrir cette liste.
-                  </p>
-                )}
+ 
               </section>
             )}
 
             {openSheet === 'shapes' && (
               <section aria-labelledby="shapes-heading" className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span id="shapes-heading" className="text-[11px] text-[#64748B]">
-                    Choisir une perle
-                  </span>
-                  <span className="text-[11px] text-[#64748B]">1 par case</span>
-                </div>
+                 
 
                 <div className="grid grid-rows-2 grid-flow-col auto-cols-[92px] gap-2 overflow-x-auto p-0.5 pb-1.5">
                   {SHAPE_CATALOG.map((shapeDef) => {
@@ -588,7 +561,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             {renderActiveToolIcon()}
             <span
               aria-hidden="true"
-              className="hidden md:inline-block absolute -top-0.5 -right-0.5 px-1 rounded-full bg-white text-[9px] font-mono-num font-semibold text-[#475569] shadow-xs leading-tight"
+              className="hidden md:inline-block absolute -top-0.5 -right-0.5 px-1 rounded-full bg-white text-[9px] font-mono-num font-semibold text-[#475569] leading-tight"
             >
               {TOOL_SHORTCUTS[toolMode]}
             </span>
@@ -617,13 +590,8 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                 : 'text-[#334155] group-hover:bg-[#F1F5F9]'
             }`}
           >
-            <svg width="17" height="17" viewBox="-14 -14 28 28" aria-hidden="true">
-              <path
-                d={getShapeSvgPath(activeShape, 20)}
-                fill={activeColor}
-                stroke="rgba(15,23,42,0.22)"
-                strokeWidth="1.2"
-              />
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="text-current">
+              <path d="M12 3L13.9101 4.87147L16.5 4.20577L17.2184 6.78155L19.7942 7.5L19.1285 10.0899L21 12L19.1285 13.9101L19.7942 16.5L17.2184 17.2184L16.5 19.7942L13.9101 19.1285L12 21L10.0899 19.1285L7.5 19.7942L6.78155 17.2184L4.20577 16.5L4.87147 13.9101L3 12L4.87147 10.0899L4.20577 7.5L6.78155 6.78155L7.5 4.20577L10.0899 4.87147L12 3Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </span>
           <span
