@@ -998,7 +998,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span>Grille</span>
               </button>
 
-              <button
+              {/* <button
                 type="button"
                 onClick={onToggleThreads}
                 aria-pressed={showThreads}
@@ -1012,7 +1012,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               >
                 <GitCommitHorizontal className="w-4 h-4" aria-hidden="true" />
                 <span>Fils</span>
-              </button>
+              </button> */}
             </div>
           </div>
         </section>

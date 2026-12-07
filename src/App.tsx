@@ -82,6 +82,7 @@ import {
   updateSelectedBeadItems,
   upsertProjectInList,
 } from './utils/patternEngine';
+import Onboarding from './components/onboarding';
 
 export default function App() {
   const [projects, setProjects] = useState<SavedProjectEntry[]>(() =>
@@ -1741,7 +1742,8 @@ export default function App() {
                 }
                 onToggleThreads={() =>
                   applyProjectChange(
-                    (prev) => ({ ...prev, showThreads: !prev.showThreads }),
+                    // (prev) => ({ ...prev, showThreads: !prev.showThreads }),
+                      (prev) => ({ ...prev, showThreads: false }),
                     false
                   )
                 }
@@ -1908,6 +1910,7 @@ export default function App() {
         )}
       </AnimatePresence>
       </div>
+ 
     </MotionConfig>
   );
 }

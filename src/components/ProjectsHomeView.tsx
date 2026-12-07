@@ -265,10 +265,9 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
               aria-label="Paramètres et clés API"
               title="Paramètres et clés API"
               data-testid="home-settings-button"
-              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#334155] bg-transparent hover:bg-[#F5F6F8] md:bg-[#F5F6F8] md:hover:bg-[#E9ECF2] transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 p-2 md:px-3 md:py-2 rounded-lg text-xs font-medium text-[#334155] bg-transparent hover:bg-[#F5F6F8]  transition-colors whitespace-nowrap"
             >
-              <Settings className="w-4 h-4 text-[#475569]" aria-hidden="true" />
-              <span className="hidden lg:inline">Paramètres</span>
+              <Settings className="w-4 h-4 text-[#475569]" aria-hidden="true" /> 
             </button>
           )}
         </div>
@@ -276,7 +275,7 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
 
       {/* Main Projects Gallery */}
       <main className="flex-1 overflow-y-auto bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5  space-y-5">
           <div>
             <h1 className="font-display text-xl sm:text-2xl font-bold text-[#14181F]">
               Projets précédents
@@ -359,7 +358,7 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
           )}
 
           {projects.length === 0 ? (
-            <div className="bg-white rounded-2xl p-10 text-center max-w-lg mx-auto space-y-4 shadow-sm">
+            <div className="bg-white rounded-2xl p-10 mt-30 text-center max-w-lg mx-auto space-y-4 ">
               <div className="w-11 h-11 rounded-full bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center mx-auto">
                 <FolderOpen className="w-5 h-5" aria-hidden="true" />
               </div>
