@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Eraser,
   ImagePlus,
@@ -14,9 +15,11 @@ import {
   ShapeKind,
 } from '../types/studio';
 import {
+  getNextToolMode,
   getShapeSvgPath,
   SHAPE_CATALOG,
   summarizeBeadInventory,
+  TOOL_LABELS,
   TOOL_SHORTCUTS,
 } from '../utils/patternEngine';
 import { BeadColorPalette } from './BeadColorPalette';
@@ -58,8 +61,54 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   onOpenTemplates,
 }) => {
   const [openSheet, setOpenSheet] = useState<BottomSheetTab | null>(null);
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 1023px)').matches;
+  });
+  const [isPressingTools, setIsPressingTools] = useState(false);
+  const [cycledToolHint, setCycledToolHint] = useState<BeadToolMode | null>(null);
   const containerRef = useRef<HTMLElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef<boolean>(false);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
   const inventory = summarizeBeadInventory(items);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const syncViewport = () => setIsMobileOrTablet(mq.matches);
+    syncViewport();
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearLongPressTimer();
+      if (hintTimerRef.current !== null) {
+        window.clearTimeout(hintTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCycledHint = (mode: BeadToolMode) => {
+    setCycledToolHint(mode);
+    if (hintTimerRef.current !== null) {
+      window.clearTimeout(hintTimerRef.current);
+    }
+    hintTimerRef.current = window.setTimeout(() => {
+      setCycledToolHint(null);
+      hintTimerRef.current = null;
+    }, 1300);
+  };
 
   useEffect(() => {
     if (!openSheet) return;
@@ -111,13 +160,19 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
       className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 w-full sm:w-[min(560px,calc(100%-24px))] pointer-events-none flex flex-col items-center select-none"
     >
       {/* Floating Android Bottom Sheet above Navigation Bar */}
-      {openSheet && (
-        <div
-          role="region"
-          aria-label={SHEET_TITLES[openSheet]}
-          data-testid={`bottom-sheet-${openSheet}`}
-          className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[340px] max-h-[calc(100vh-156px)] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden"
-        >
+      <AnimatePresence mode="wait">
+        {openSheet && (
+          <motion.div
+            key={openSheet}
+            role="region"
+            aria-label={SHEET_TITLES[openSheet]}
+            data-testid={`bottom-sheet-${openSheet}`}
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[340px] max-h-[calc(100vh-156px)] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden"
+          >
           {/* Android Sheet Drag Pill */}
           <div className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 mb-2 md:mb-0 shrink-0" aria-hidden="true" />
 
@@ -255,6 +310,12 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                 {toolMode === 'select' && (
                   <p className="text-[11px] text-[#475569] leading-snug">
                     Glissez pour une zone, cliquez pour 1 case (Ctrl+Maj pour ajouter).
+                  </p>
+                )}
+
+                {isMobileOrTablet && (
+                  <p className="text-[11px] text-[#64748B] leading-snug">
+                    Touchez Outils pour passer à l’outil suivant · Maintenez pour ouvrir cette liste.
                   </p>
                 )}
               </section>
@@ -405,29 +466,124 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               </section>
             )}
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Android Material-Style Bottom Navigation Bar */}
       <nav
         aria-label="Barre de navigation des outils"
         className="pointer-events-auto w-full bg-white/95 backdrop-blur-md shadow-[0_-6px_28px_rgba(15,23,42,0.09)] sm:rounded-t-2xl px-1.5 sm:px-3 pt-1.5 pb-2 grid grid-cols-5 gap-1"
       >
-        <button
+        <motion.button
           type="button"
-          onClick={() => toggleSheet('tools')}
+          whileTap={{ scale: 0.92 }}
+          onPointerDown={(e) => {
+            if (!isMobileOrTablet || (e.pointerType === 'mouse' && e.button !== 0)) {
+              return;
+            }
+            clearLongPressTimer();
+            longPressTriggeredRef.current = false;
+            pressOriginRef.current = { x: e.clientX, y: e.clientY };
+            setIsPressingTools(true);
+            longPressTimerRef.current = window.setTimeout(() => {
+              longPressTriggeredRef.current = true;
+              setIsPressingTools(false);
+              setCycledToolHint(null);
+              setOpenSheet('tools');
+              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                try {
+                  navigator.vibrate(12);
+                } catch {
+                  // Ignore vibration denial
+                }
+              }
+            }, 420);
+          }}
+          onPointerMove={(e) => {
+            if (!pressOriginRef.current || longPressTimerRef.current === null) return;
+            const dist = Math.hypot(
+              e.clientX - pressOriginRef.current.x,
+              e.clientY - pressOriginRef.current.y
+            );
+            if (dist > 10) {
+              clearLongPressTimer();
+              setIsPressingTools(false);
+            }
+          }}
+          onPointerUp={() => {
+            clearLongPressTimer();
+            setIsPressingTools(false);
+            pressOriginRef.current = null;
+          }}
+          onPointerCancel={() => {
+            clearLongPressTimer();
+            setIsPressingTools(false);
+            pressOriginRef.current = null;
+          }}
+          onPointerLeave={() => {
+            clearLongPressTimer();
+            setIsPressingTools(false);
+          }}
+          onContextMenu={(e) => {
+            if (isMobileOrTablet) {
+              e.preventDefault();
+            }
+          }}
+          onClick={() => {
+            clearLongPressTimer();
+            setIsPressingTools(false);
+            if (longPressTriggeredRef.current) {
+              longPressTriggeredRef.current = false;
+              return;
+            }
+            if (isMobileOrTablet) {
+              const nextMode = getNextToolMode(toolMode);
+              onChangeToolMode(nextMode);
+              if (openSheet && openSheet !== 'tools') {
+                setOpenSheet(null);
+              }
+              showCycledHint(nextMode);
+              return;
+            }
+            toggleSheet('tools');
+          }}
           aria-expanded={openSheet === 'tools'}
+          aria-label={
+            isMobileOrTablet
+              ? `Outils (${TOOL_LABELS[toolMode]}) — toucher pour changer, maintenir pour la liste`
+              : `Outils (${TOOL_LABELS[toolMode]})`
+          }
+          title={
+            isMobileOrTablet
+              ? 'Touchez pour passer à l’outil suivant · Maintenez pour afficher la liste'
+              : 'Outils'
+          }
           data-testid="nav-tab-tools"
-          className="group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors"
+          className="relative group flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors touch-manipulation select-none"
         >
+          <AnimatePresence>
+            {isMobileOrTablet && cycledToolHint && (
+              <motion.span
+                key={cycledToolHint}
+                initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.94 }}
+                transition={{ duration: 0.16 }}
+                className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#14181F] text-white text-[10px] font-medium whitespace-nowrap shadow-md"
+              >
+                {TOOL_LABELS[cycledToolHint]}
+              </motion.span>
+            )}
+          </AnimatePresence>
           <span
-            className={`relative w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+            className={`relative w-12 sm:w-14 h-7 rounded-full flex items-center justify-center transition-all ${
               openSheet === 'tools'
                 ? 'bg-[#DBEAFE] text-[#1D4ED8]'
                 : toolMode === 'erase'
                   ? 'bg-[#FEF2F2] text-[#DC2626]'
                   : 'bg-[#EFF6FF]/75 text-[#1D4ED8] group-hover:bg-[#DBEAFE]/70'
-            }`}
+            } ${isPressingTools ? 'ring-2 ring-[#1D4ED8]/45 scale-95' : ''}`}
           >
             {renderActiveToolIcon()}
             <span
@@ -444,10 +600,11 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           >
             Outils
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => toggleSheet('shapes')}
           aria-expanded={openSheet === 'shapes'}
           data-testid="nav-tab-shapes"
@@ -476,10 +633,11 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           >
             Formes
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => toggleSheet('colors')}
           aria-expanded={openSheet === 'colors'}
           data-testid="nav-tab-colors"
@@ -505,10 +663,11 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           >
             Couleurs
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => {
             setOpenSheet(null);
             onImportClick();
@@ -523,10 +682,11 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           <span className="text-[11px] font-medium leading-tight text-[#334155]">
             Importer
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => toggleSheet('inventory')}
           aria-expanded={openSheet === 'inventory'}
           data-testid="nav-tab-inventory"
@@ -548,7 +708,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           >
             Inventaire
           </span>
-        </button>
+        </motion.button>
       </nav>
     </aside>
   );

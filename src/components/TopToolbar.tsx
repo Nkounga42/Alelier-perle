@@ -1,54 +1,57 @@
 import React from 'react';
 import {
   ArrowLeft,
-  Download,
-  GitCommitHorizontal,
-  Grid3X3,
+  Hand,
+  Maximize2,
   Redo2,
   Save,
   SlidersHorizontal,
   Undo2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 interface TopToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
-  showGrid: boolean;
-  showThreads: boolean;
   hasUnsavedChanges: boolean;
   isProjectEmpty: boolean;
-  activeTemplateName: string;
+  zoom: number;
+  minZoom: number;
+  maxZoom: number;
+  isPanMode: boolean;
+  onChangeZoom: (updater: (prev: number) => number) => void;
+  onResetZoom: () => void;
+  onTogglePanMode: () => void;
   onBackToProjects?: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onToggleGrid: () => void;
-  onToggleThreads: () => void;
   onSaveProject: () => void;
-  onOpenExportModal: () => void;
   onToggleMobileRight?: () => void;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   canUndo,
   canRedo,
-  showGrid,
-  showThreads,
   hasUnsavedChanges,
   isProjectEmpty,
-  activeTemplateName,
+  zoom,
+  minZoom,
+  maxZoom,
+  isPanMode,
+  onChangeZoom,
+  onResetZoom,
+  onTogglePanMode,
   onBackToProjects,
   onUndo,
   onRedo,
-  onToggleGrid,
-  onToggleThreads,
   onSaveProject,
-  onOpenExportModal,
   onToggleMobileRight,
 }) => {
   return (
     <div className="shrink-0 z-20 bg-white">
-      <header className="h-14 px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-3 sm:gap-4">
-        {/* Zone 1: Back to Projects + Single-line Wordmark */}
+      <header className="h-14 px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2.5 sm:gap-4">
+        {/* Zone 1: Back to Projects + Wordmark */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
           {onBackToProjects && (
             <button
@@ -65,20 +68,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#14181F] whitespace-nowrap shrink-0">
             Atelier Trame
           </span>
-          <span
-            className="hidden xl:inline text-xs text-[#64748B] whitespace-nowrap truncate max-w-[180px]"
-            title={activeTemplateName}
-          >
-            {activeTemplateName}
-          </span>
         </div>
 
         {/* Zone 2: Desktop Studio Tools */}
         <nav
           aria-label="Barre d'outils de création"
-          className="hidden md:flex items-center gap-1.5"
+          className="hidden md:flex items-center gap-1.5 shrink-0"
         >
-
           <button
             type="button"
             onClick={onUndo}
@@ -103,38 +99,6 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <span className="hidden lg:inline">Rétablir</span>
           </button>
 
-          <div className="w-2 shrink-0" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={onToggleGrid}
-            aria-pressed={showGrid}
-            aria-label="Afficher ou masquer la grille"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-              showGrid
-                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                : 'bg-white text-[#475569] hover:bg-[#F5F6F8]'
-            }`}
-          >
-            <Grid3X3 className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden lg:inline">Grille</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleThreads}
-            aria-pressed={showThreads}
-            aria-label="Afficher ou masquer les fils de perlage"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-              showThreads
-                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                : 'bg-white text-[#475569] hover:bg-[#F5F6F8]'
-            }`}
-          >
-            <GitCommitHorizontal className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden lg:inline">Fils</span>
-          </button>
-
           <button
             type="button"
             onClick={onSaveProject}
@@ -156,31 +120,71 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </button>
         </nav>
 
-        {/* Zone 3: Primary CTA + Mobile Settings Toggle */}
-        <div className="flex items-center gap-2 shrink-0">
-          {onToggleMobileRight && (
+        {/* Zone 3: Mobile Settings Toggle */}
+        {onToggleMobileRight && (
+          <div className="flex items-center gap-2 shrink-0 lg:hidden">
             <button
               type="button"
               onClick={onToggleMobileRight}
               aria-label="Ouvrir les réglages"
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#F5F6F8] text-[#334155] hover:bg-[#E9ECF2]"
             >
               <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenExportModal}
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Télécharger</span>
-          </button>
-        </div>
+          </div>
+        )}
       </header>
 
-      {/* Mobile Compact Action Row (< 768px) */}
-      <div className="flex md:hidden items-center justify-end gap-1 px-3 py-1.5 bg-[#F5F6F8]">
+      {/* Mobile Compact Action Row (< 768px): Zoom Controls + Undo/Redo/Save */}
+      <div className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 bg-[#F5F6F8]">
+        <div
+          data-testid="mobile-zoom-controls"
+          className="flex items-center gap-0.5 bg-white rounded-lg p-0.5 shadow-xs"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeZoom((z) => Math.max(minZoom, z - 15))}
+            aria-label="Dézoomer"
+            className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <span className="font-mono-num text-[11px] font-medium text-[#14181F] px-1 min-w-[38px] text-center">
+            {zoom}%
+          </span>
+          <button
+            type="button"
+            onClick={() => onChangeZoom((z) => Math.min(maxZoom, z + 15))}
+            aria-label="Zoomer"
+            className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onResetZoom}
+            aria-label="Réinitialiser le zoom à 100%"
+            title="Ajuster à 100%"
+            className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+          <div className="w-px h-3.5 bg-[#E2E8F0] mx-0.5" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onTogglePanMode}
+            aria-pressed={isPanMode}
+            aria-label="Déplacer la vue (Main)"
+            className={`p-1.5 rounded transition-colors ${
+              isPanMode
+                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]'
+            }`}
+          >
+            <Hand className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         <div className="flex items-center gap-1">
           <button
             type="button"

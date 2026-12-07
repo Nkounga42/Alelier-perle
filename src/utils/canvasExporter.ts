@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { ExportOptions, PatronTemplate, ProjectState } from '../types/studio';
 import {
   buildColorFilterString,
+  buildDynamicThreadPlan,
   getExportDimensions,
   getExportQualityValue,
   getShapeSvgPath,
@@ -83,39 +84,61 @@ export async function renderProjectToCanvas(
     }
   }
 
-  // Optional weaving threads connecting adjacent active cells
-  if (includeGuides) {
+  const threadPlan = includeGuides ? buildDynamicThreadPlan(state.items, 100) : null;
+
+  // Optional weaving threads connecting adjacent placed beads (or active cells if empty)
+  if (includeGuides && threadPlan) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
+    if (state.items.length === 0) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([8, 8]);
 
-    for (let r = 1; r <= state.gridRows; r++) {
-      for (let c = 1; c <= state.gridCols; c++) {
-        if (!isPatronCellActive(template.maskKey, c, r, state.gridCols, state.gridRows)) {
-          continue;
-        }
-        const cx = (c - 0.5) * 100;
-        const cy = (r - 0.5) * 100;
+      for (let r = 1; r <= state.gridRows; r++) {
+        for (let c = 1; c <= state.gridCols; c++) {
+          if (!isPatronCellActive(template.maskKey, c, r, state.gridCols, state.gridRows)) {
+            continue;
+          }
+          const cx = (c - 0.5) * 100;
+          const cy = (r - 0.5) * 100;
 
-        if (
-          c < state.gridCols &&
-          isPatronCellActive(template.maskKey, c + 1, r, state.gridCols, state.gridRows)
-        ) {
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(cx + 100, cy);
-          ctx.stroke();
+          if (
+            c < state.gridCols &&
+            isPatronCellActive(template.maskKey, c + 1, r, state.gridCols, state.gridRows)
+          ) {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + 100, cy);
+            ctx.stroke();
+          }
+          if (
+            r < state.gridRows &&
+            isPatronCellActive(template.maskKey, c, r + 1, state.gridCols, state.gridRows)
+          ) {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx, cy + 100);
+            ctx.stroke();
+          }
         }
-        if (
-          r < state.gridRows &&
-          isPatronCellActive(template.maskKey, c, r + 1, state.gridCols, state.gridRows)
-        ) {
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(cx, cy + 100);
-          ctx.stroke();
-        }
+      }
+    } else {
+      ctx.lineCap = 'round';
+      for (const seg of threadPlan.structuralLinks) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.62)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
       }
     }
     ctx.restore();
@@ -181,6 +204,101 @@ export async function renderProjectToCanvas(
       }
     }
 
+    ctx.restore();
+  }
+
+  // Dynamic directional thread guide overlay above beads
+  if (includeGuides && threadPlan && state.items.length > 0) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const step of threadPlan.guideSteps) {
+      const dx = step.x2 - step.x1;
+      const dy = step.y2 - step.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const angle = Math.atan2(dy, dx);
+      const nx = -dy / len;
+      const ny = dx / len;
+      const offset = step.kind === 'return' ? 9 : 0;
+      const sx1 = step.x1 + nx * offset;
+      const sy1 = step.y1 + ny * offset;
+      const sx2 = step.x2 + nx * offset;
+      const sy2 = step.y2 + ny * offset;
+      const mx = (sx1 + sx2) / 2;
+      const my = (sy1 + sy2) / 2;
+      const strokeColor =
+        step.kind === 'return'
+          ? '#D97706'
+          : step.kind === 'bridge'
+            ? '#6366F1'
+            : '#0284C7';
+
+      ctx.save();
+      ctx.strokeStyle = strokeColor;
+      ctx.globalAlpha = step.kind === 'bridge' ? 0.65 : 0.34;
+      ctx.lineWidth = step.kind === 'return' ? 3 : 3.5;
+      if (step.kind === 'bridge') ctx.setLineDash([10, 7]);
+      else if (step.kind === 'return') ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx2, sy2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = strokeColor;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -4.2);
+      ctx.lineTo(4.5, 0);
+      ctx.lineTo(-3.5, 4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (threadPlan.startPoint) {
+      ctx.save();
+      ctx.translate(threadPlan.startPoint.x, threadPlan.startPoint.y);
+      ctx.fillStyle = '#16A34A';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(-26, -26, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-26, -26, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (
+      threadPlan.endPoint &&
+      threadPlan.endPoint.itemId !== threadPlan.startPoint?.itemId
+    ) {
+      ctx.save();
+      ctx.translate(threadPlan.endPoint.x, threadPlan.endPoint.y);
+      ctx.fillStyle = '#D97706';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(26, 26, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(22.8, 22.8, 6.4, 6.4);
+      ctx.restore();
+    }
     ctx.restore();
   }
 

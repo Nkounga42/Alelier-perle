@@ -1,19 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  Contrast,
+  Droplets,
   Eraser,
   Hand,
   Maximize2,
   MousePointer2,
   PaintBucket,
   Paintbrush,
+  Palette,
   Redo2,
   RotateCcw,
+  Sun,
   Trash2,
   Undo2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { DialSliderDeck } from './DialSliderDeck';
 import {
   BeadItem,
   BeadToolMode,
@@ -26,6 +32,7 @@ import {
 import {
   areAdjustmentsDefault,
   buildColorFilterString,
+  buildDynamicThreadPlan,
   cellCoordKey,
   clampFloatingPalettePosition,
   DEFAULT_IMAGE_ADJUSTMENTS,
@@ -47,8 +54,14 @@ interface WorkspaceCanvasProps {
   activeColor: string;
   canUndo: boolean;
   canRedo: boolean;
+  zoom: number;
+  minZoom: number;
+  maxZoom: number;
+  isPanMode: boolean;
   selectedCells: GridCellCoord[];
   selectedItems: BeadItem[];
+  onChangeZoom: (updater: number | ((prev: number) => number)) => void;
+  onTogglePanMode: () => void;
   onChangeToolMode: (mode: BeadToolMode) => void;
   onSelectShape: (shape: ShapeKind) => void;
   onSelectColor: (color: string) => void;
@@ -70,6 +83,20 @@ interface WorkspaceCanvasProps {
 const CELL_SIZE = 100;
 const PALETTE_WIDTH = 264;
 const PALETTE_HEIGHT = 430;
+
+function shouldShowRulerNumber(
+  num: number,
+  total: number,
+  zoomPercent: number
+): boolean {
+  if (zoomPercent >= 85 && total <= 20) return true;
+  const step = zoomPercent < 65 && total > 24 ? 10 : 5;
+  return (
+    num === 1 ||
+    (num % step === 0 && total - num >= Math.ceil(step / 2)) ||
+    num === total
+  );
+}
 
 type CanvasGesture =
   | {
@@ -117,8 +144,14 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   activeColor,
   canUndo,
   canRedo,
+  zoom,
+  minZoom,
+  maxZoom,
+  isPanMode,
   selectedCells,
   selectedItems,
+  onChangeZoom,
+  onTogglePanMode,
   onChangeToolMode,
   onSelectShape,
   onSelectColor,
@@ -136,8 +169,6 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   onDropFiles,
   onInactiveCellClick,
 }) => {
-  const [zoom, setZoom] = useState<number>(100);
-  const [isPanMode, setIsPanMode] = useState<boolean>(false);
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
   const [isChordPanning, setIsChordPanning] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -158,10 +189,106 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   const paletteRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<CanvasGesture | null>(null);
   const suppressContextMenuRef = useRef<boolean>(false);
+  const zoomRef = useRef<number>(zoom);
+  zoomRef.current = zoom;
+  const zoomLimitsRef = useRef({ minZoom, maxZoom });
+  zoomLimitsRef.current = { minZoom, maxZoom };
+  const onChangeZoomRef = useRef(onChangeZoom);
+  onChangeZoomRef.current = onChangeZoom;
+  const activeTouchIdsRef = useRef<Set<number>>(new Set());
+  const pinchStateRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+    lastMidX: number;
+    lastMidY: number;
+  } | null>(null);
 
   useEffect(() => {
-    setIsPanMode(false);
-  }, [toolMode]);
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const getTouchDistance = (t1: Touch, t2: Touch) =>
+      Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    const getTouchMidpoint = (t1: Touch, t2: Touch) => ({
+      x: (t1.clientX + t2.clientX) / 2,
+      y: (t1.clientY + t2.clientY) / 2,
+    });
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        gestureRef.current = null;
+        setMarqueeBox(null);
+        setIsChordPanning(false);
+
+        const dist = Math.max(10, getTouchDistance(e.touches[0], e.touches[1]));
+        const mid = getTouchMidpoint(e.touches[0], e.touches[1]);
+        pinchStateRef.current = {
+          initialDistance: dist,
+          initialZoom: zoomRef.current,
+          lastMidX: mid.x,
+          lastMidY: mid.y,
+        };
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length < 2) return;
+      e.preventDefault();
+
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = getTouchDistance(t1, t2);
+      const mid = getTouchMidpoint(t1, t2);
+
+      if (!pinchStateRef.current) {
+        pinchStateRef.current = {
+          initialDistance: Math.max(10, dist),
+          initialZoom: zoomRef.current,
+          lastMidX: mid.x,
+          lastMidY: mid.y,
+        };
+        return;
+      }
+
+      const scale = dist / pinchStateRef.current.initialDistance;
+      const { minZoom: minZ, maxZoom: maxZ } = zoomLimitsRef.current;
+      const nextZoom = Math.min(
+        maxZ,
+        Math.max(minZ, Math.round(pinchStateRef.current.initialZoom * scale))
+      );
+      onChangeZoomRef.current(nextZoom);
+
+      const dx = mid.x - pinchStateRef.current.lastMidX;
+      const dy = mid.y - pinchStateRef.current.lastMidY;
+      pinchStateRef.current.lastMidX = mid.x;
+      pinchStateRef.current.lastMidY = mid.y;
+      viewport.scrollLeft -= dx;
+      viewport.scrollTop -= dy;
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStateRef.current = null;
+      }
+      if (e.touches.length === 0) {
+        activeTouchIdsRef.current.clear();
+      }
+    };
+
+    viewport.addEventListener('touchstart', handleTouchStart, { passive: false });
+    viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
+    viewport.addEventListener('touchend', handleTouchEnd);
+    viewport.addEventListener('touchcancel', handleTouchEnd);
+
+    return () => {
+      viewport.removeEventListener('touchstart', handleTouchStart);
+      viewport.removeEventListener('touchmove', handleTouchMove);
+      viewport.removeEventListener('touchend', handleTouchEnd);
+      viewport.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, []);
 
   useEffect(() => {
     const isTypingTarget = (target: EventTarget | null) => {
@@ -299,6 +426,11 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
     };
   }, [template.maskKey, project.gridCols, project.gridRows]);
 
+  const dynamicThreadPlan = useMemo(
+    () => buildDynamicThreadPlan(project.items, CELL_SIZE),
+    [project.items]
+  );
+
   const getCellFromClientPoint = (
     clientX: number,
     clientY: number
@@ -353,6 +485,16 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIdsRef.current.add(e.pointerId);
+      if (activeTouchIdsRef.current.size >= 2 || pinchStateRef.current) {
+        gestureRef.current = null;
+        setMarqueeBox(null);
+        setIsChordPanning(false);
+        return;
+      }
+    }
+
     const isBothButtons = (e.buttons & 3) === 3;
     if (e.button === 2 && !isBothButtons) {
       suppressContextMenuRef.current = false;
@@ -444,6 +586,15 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (
+      pinchStateRef.current ||
+      (e.pointerType === 'touch' && activeTouchIdsRef.current.size >= 2)
+    ) {
+      gestureRef.current = null;
+      setMarqueeBox(null);
+      return;
+    }
+
     if ((e.buttons & 3) === 3 && gestureRef.current?.mode !== 'pan') {
       suppressContextMenuRef.current = true;
       if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -525,6 +676,10 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIdsRef.current.delete(e.pointerId);
+    }
+
     const gesture = gestureRef.current;
     if (!gesture) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -740,16 +895,22 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
           onDropFiles(e.dataTransfer.files);
         }
       }}
-      className="flex-1 drafting-mat relative flex flex-col overflow-hidden min-w-0"
+      className="flex-1 drafting-mat relative flex flex-col overflow-hidden min-w-0 pb-[68px]"
     >
       {/* Inline Image Color Adjustment Strip */}
-      {singleSelectedItem?.kind === 'image' && (
-        <div
-          role="region"
-          aria-label="Ajustement rapide des couleurs de l'image"
-          onContextMenu={(e) => e.stopPropagation()}
-          className="mx-4 mt-3 px-4 py-2.5 bg-white rounded-xl shadow-sm space-y-2 z-10 shrink-0"
-        >
+      <AnimatePresence>
+        {singleSelectedItem?.kind === 'image' && (
+          <motion.div
+            key={singleSelectedItem.id}
+            role="region"
+            aria-label="Ajustement rapide des couleurs de l'image"
+            onContextMenu={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+            className="mx-4 mt-3 px-4 py-2.5 bg-white rounded-xl shadow-sm space-y-2 z-10 shrink-0"
+          >
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#14181F] whitespace-nowrap">
               Couleurs de l’image
@@ -765,141 +926,156 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-2">
-            <InlineColorSlider
-              id="inline-brightness"
-              label="Luminosité"
-              value={singleSelectedItem.imageAdjustments.brightness}
-              min={20}
-              max={200}
-              unit="%"
-              onChange={(v) => handleQuickAdjustment('brightness', v)}
-              onCommit={onCommitHistory}
-            />
-            <InlineColorSlider
-              id="inline-contrast"
-              label="Contraste"
-              value={singleSelectedItem.imageAdjustments.contrast}
-              min={20}
-              max={200}
-              unit="%"
-              onChange={(v) => handleQuickAdjustment('contrast', v)}
-              onCommit={onCommitHistory}
-            />
-            <InlineColorSlider
-              id="inline-saturation"
-              label="Saturation"
-              value={singleSelectedItem.imageAdjustments.saturation}
-              min={0}
-              max={200}
-              unit="%"
-              onChange={(v) => handleQuickAdjustment('saturation', v)}
-              onCommit={onCommitHistory}
-            />
-            <InlineColorSlider
-              id="inline-hue"
-              label="Teinte"
-              value={singleSelectedItem.imageAdjustments.hue}
-              min={-180}
-              max={180}
-              unit="°"
-              onChange={(v) => handleQuickAdjustment('hue', v)}
-              onCommit={onCommitHistory}
-            />
-          </div>
-        </div>
-      )}
+          <DialSliderDeck
+            idPrefix="inline-color"
+            options={[
+              {
+                id: 'brightness',
+                label: 'Luminosité',
+                shortLabel: 'Luminosité',
+                value: singleSelectedItem.imageAdjustments.brightness,
+                defaultValue: DEFAULT_IMAGE_ADJUSTMENTS.brightness,
+                min: 20,
+                max: 200,
+                unit: '%',
+                icon: <Sun className="w-4 h-4" aria-hidden="true" />,
+                onChange: (v) => handleQuickAdjustment('brightness', v),
+                onCommit: onCommitHistory,
+              },
+              {
+                id: 'contrast',
+                label: 'Contraste',
+                shortLabel: 'Contraste',
+                value: singleSelectedItem.imageAdjustments.contrast,
+                defaultValue: DEFAULT_IMAGE_ADJUSTMENTS.contrast,
+                min: 20,
+                max: 200,
+                unit: '%',
+                icon: <Contrast className="w-4 h-4" aria-hidden="true" />,
+                onChange: (v) => handleQuickAdjustment('contrast', v),
+                onCommit: onCommitHistory,
+              },
+              {
+                id: 'saturation',
+                label: 'Saturation',
+                shortLabel: 'Saturation',
+                value: singleSelectedItem.imageAdjustments.saturation,
+                defaultValue: DEFAULT_IMAGE_ADJUSTMENTS.saturation,
+                min: 0,
+                max: 200,
+                unit: '%',
+                icon: <Droplets className="w-4 h-4" aria-hidden="true" />,
+                onChange: (v) => handleQuickAdjustment('saturation', v),
+                onCommit: onCommitHistory,
+              },
+              {
+                id: 'hue',
+                label: 'Teinte',
+                shortLabel: 'Teinte',
+                value: singleSelectedItem.imageAdjustments.hue,
+                defaultValue: DEFAULT_IMAGE_ADJUSTMENTS.hue,
+                min: -180,
+                max: 180,
+                unit: '°',
+                icon: <Palette className="w-4 h-4" aria-hidden="true" />,
+                onChange: (v) => handleQuickAdjustment('hue', v),
+                onCommit: onCommitHistory,
+              },
+            ]}
+          />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Centered Canvas Viewport */}
-      <div
-        ref={viewportRef}
-        onPointerDown={handleViewportPointerDown}
-        onPointerMove={handleViewportPointerMove}
-        onPointerUp={handleViewportPointerUp}
-        onPointerCancel={handleViewportPointerUp}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        className={`flex-1 overflow-auto flex ${
-          isChordPanning ? 'cursor-grabbing' : isPanMode || isSpacePressed ? 'cursor-grab' : ''
-        }`}
-      >
-        <div className="m-auto shrink-0 p-5 sm:p-8 pb-24 sm:pb-24">
-          <div className="relative">
-          {/* Template & Grid Dimension Header Readout */}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-0.5 text-[11px] text-[#475569]">
-            <span className="font-medium text-[#14181F]">{template.name}</span>
-            <span className="font-mono-num">
-              {project.gridCols} col. × {project.gridRows} lig. · {project.items.length}/{activeCount} cases · Perles {template.beadSizeMm} mm
-            </span>
-          </div>
-
-          <div className="flex flex-col">
-            {/* Column Index Ruler */}
-            {project.showGrid && (
-              <div className="flex items-end pb-1">
-                <div className="w-6 shrink-0" aria-hidden="true" />
-                <div
-                  aria-hidden="true"
-                  className="grid flex-1 select-none"
-                  style={{
-                    gridTemplateColumns: `repeat(${project.gridCols}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {Array.from({ length: project.gridCols }, (_, idx) => {
-                    const num = idx + 1;
-                    const showNum =
-                      project.gridCols <= 20 ||
-                      num === 1 ||
-                      (num % 5 === 0 && project.gridCols - num >= 3) ||
-                      num === project.gridCols;
-                    return (
-                      <span
-                        key={idx}
-                        className="text-center font-mono-num text-[10px] text-[#64748B] whitespace-nowrap"
-                      >
-                        {showNum ? num : ''}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-stretch">
-              {/* Row Index Ruler */}
-              {project.showGrid && (
-                <div
-                  aria-hidden="true"
-                  className="w-6 shrink-0 flex flex-col justify-between py-0 pr-1.5 select-none"
-                >
-                  {Array.from({ length: project.gridRows }, (_, idx) => {
-                    const num = idx + 1;
-                    const showNum =
-                      project.gridRows <= 20 ||
-                      num === 1 ||
-                      (num % 5 === 0 && project.gridRows - num >= 3) ||
-                      num === project.gridRows;
-                    return (
-                      <span
-                        key={idx}
-                        className="flex-1 flex items-center justify-end font-mono-num text-[10px] text-[#64748B]"
-                      >
-                        {showNum ? num : ''}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Main Perlage Artboard */}
+      {/* Canvas Viewport + Top-Left Zoom Controls */}
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        <div
+          ref={viewportRef}
+          onPointerDown={handleViewportPointerDown}
+          onPointerMove={handleViewportPointerMove}
+          onPointerUp={handleViewportPointerUp}
+          onPointerCancel={handleViewportPointerUp}
+          onMouseDown={handleMouseDown}
+          onMouseUp={handleMouseUp}
+          className={`flex-1 overflow-auto flex touch-pan-x touch-pan-y ${
+            isChordPanning ? 'cursor-grabbing' : isPanMode || isSpacePressed ? 'cursor-grab' : ''
+          }`}
+        >
+          <div className="m-auto shrink-0 p-4 sm:p-6 flex flex-col items-center">
+            {/* Artboard + Strictly Anchored Column/Row Rulers (symmetric padding keeps grid centered) */}
+            <div className={project.showGrid ? 'px-7 py-5' : ''}>
               <div
-                data-testid="pattern-workspace"
-                className="bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.09)] overflow-hidden transition-[width] duration-150 ease-out"
+                className="relative"
                 style={{
                   width: zoomedArtboardWidthCss,
                   aspectRatio: `${project.gridCols} / ${project.gridRows}`,
                 }}
               >
+                {/* Column Index Ruler */}
+                {project.showGrid && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="column-ruler"
+                    className="pointer-events-none select-none absolute bottom-full left-0 right-0 pb-1.5 grid"
+                    style={{
+                      gridTemplateColumns: `repeat(${project.gridCols}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {Array.from({ length: project.gridCols }, (_, idx) => {
+                      const num = idx + 1;
+                      const showNum = shouldShowRulerNumber(
+                        num,
+                        project.gridCols,
+                        zoom
+                      );
+                      return (
+                        <div key={idx} className="relative min-w-0 h-3.5">
+                          {showNum && (
+                            <span className="absolute left-1/2 -translate-x-1/2 bottom-0 font-mono-num text-[10px] leading-none text-[#64748B] whitespace-nowrap">
+                              {num}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Row Index Ruler */}
+                {project.showGrid && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="row-ruler"
+                    className="pointer-events-none select-none absolute top-0 bottom-0 right-full pr-1.5 w-7 grid"
+                    style={{
+                      gridTemplateRows: `repeat(${project.gridRows}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {Array.from({ length: project.gridRows }, (_, idx) => {
+                      const num = idx + 1;
+                      const showNum = shouldShowRulerNumber(
+                        num,
+                        project.gridRows,
+                        zoom
+                      );
+                      return (
+                        <div key={idx} className="relative min-h-0">
+                          {showNum && (
+                            <span className="absolute right-0 top-1/2 -translate-y-1/2 font-mono-num text-[10px] leading-none text-[#64748B] whitespace-nowrap">
+                              {num}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Main Perlage Artboard */}
+                <div
+                  data-testid="pattern-workspace"
+                  className="w-full h-full bg-white rounded-sm shadow-[0_8px_28px_rgba(15,23,42,0.09)] overflow-hidden"
+                >
                 <svg
                   ref={svgRef}
                   data-testid="pattern-svg"
@@ -979,21 +1155,52 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     })}
                   </g>
 
-                  {/* Bead Weaving Thread Guides */}
+                  {/* Bead Weaving Thread Guides (Underlay: structural joins between placed beads, or blueprint when empty) */}
                   {project.showThreads && (
-                    <g pointerEvents="none" opacity={0.5}>
-                      {threadSegments.map((seg) => (
-                        <line
-                          key={seg.key}
-                          x1={seg.x1}
-                          y1={seg.y1}
-                          x2={seg.x2}
-                          y2={seg.y2}
-                          stroke="#94A3B8"
-                          strokeWidth={4}
-                          strokeLinecap="round"
-                        />
-                      ))}
+                    <g pointerEvents="none" data-testid="thread-underlay">
+                      {project.items.length === 0 ? (
+                        <g opacity={0.28}>
+                          {threadSegments.map((seg) => (
+                            <line
+                              key={seg.key}
+                              x1={seg.x1}
+                              y1={seg.y1}
+                              x2={seg.x2}
+                              y2={seg.y2}
+                              stroke="#94A3B8"
+                              strokeWidth={3.5}
+                              strokeDasharray="8 8"
+                              strokeLinecap="round"
+                            />
+                          ))}
+                        </g>
+                      ) : (
+                        <g>
+                          {dynamicThreadPlan.structuralLinks.map((seg) => (
+                            <g key={seg.id}>
+                              <line
+                                x1={seg.x1}
+                                y1={seg.y1}
+                                x2={seg.x2}
+                                y2={seg.y2}
+                                stroke="rgba(255, 255, 255, 0.9)"
+                                strokeWidth={9}
+                                strokeLinecap="round"
+                              />
+                              <line
+                                x1={seg.x1}
+                                y1={seg.y1}
+                                x2={seg.x2}
+                                y2={seg.y2}
+                                stroke="#0284C7"
+                                strokeOpacity={0.62}
+                                strokeWidth={4.5}
+                                strokeLinecap="round"
+                              />
+                            </g>
+                          ))}
+                        </g>
+                      )}
                     </g>
                   )}
 
@@ -1072,6 +1279,110 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     })}
                   </g>
 
+                  {/* Dynamic Threading Guide Overlay (Direction arrows, bridges, return passes & start/end knots) */}
+                  {project.showThreads && project.items.length > 0 && (
+                    <g pointerEvents="none" data-testid="dynamic-thread-guide">
+                      {dynamicThreadPlan.guideSteps.map((step) => {
+                        const dx = step.x2 - step.x1;
+                        const dy = step.y2 - step.y1;
+                        const len = Math.hypot(dx, dy) || 1;
+                        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+                        const nx = -dy / len;
+                        const ny = dx / len;
+                        const offset = step.kind === 'return' ? 9 : 0;
+                        const sx1 = step.x1 + nx * offset;
+                        const sy1 = step.y1 + ny * offset;
+                        const sx2 = step.x2 + nx * offset;
+                        const sy2 = step.y2 + ny * offset;
+                        const mx = (sx1 + sx2) / 2;
+                        const my = (sy1 + sy2) / 2;
+                        const strokeColor =
+                          step.kind === 'return'
+                            ? '#D97706'
+                            : step.kind === 'bridge'
+                              ? '#6366F1'
+                              : '#0284C7';
+
+                        return (
+                          <g key={step.id}>
+                            <line
+                              x1={sx1}
+                              y1={sy1}
+                              x2={sx2}
+                              y2={sy2}
+                              stroke={strokeColor}
+                              strokeOpacity={step.kind === 'bridge' ? 0.65 : 0.34}
+                              strokeWidth={step.kind === 'return' ? 3 : 3.5}
+                              strokeDasharray={
+                                step.kind === 'bridge'
+                                  ? '10 7'
+                                  : step.kind === 'return'
+                                    ? '7 5'
+                                    : undefined
+                              }
+                              strokeLinecap="round"
+                            />
+                            <g transform={`translate(${mx}, ${my}) rotate(${angleDeg})`}>
+                              <circle
+                                cx={0}
+                                cy={0}
+                                r={9.5}
+                                fill="rgba(255, 255, 255, 0.92)"
+                                stroke={strokeColor}
+                                strokeWidth={1.5}
+                              />
+                              <path
+                                d="M -3.5 -4.2 L 4.5 0 L -3.5 4.2 Z"
+                                fill={strokeColor}
+                              />
+                            </g>
+                          </g>
+                        );
+                      })}
+
+                      {dynamicThreadPlan.startPoint && (
+                        <g
+                          transform={`translate(${dynamicThreadPlan.startPoint.x}, ${dynamicThreadPlan.startPoint.y})`}
+                        >
+                          <circle
+                            cx={-26}
+                            cy={-26}
+                            r={10}
+                            fill="#16A34A"
+                            stroke="#FFFFFF"
+                            strokeWidth={2.5}
+                          />
+                          <circle cx={-26} cy={-26} r={3.2} fill="#FFFFFF" />
+                        </g>
+                      )}
+
+                      {dynamicThreadPlan.endPoint &&
+                        dynamicThreadPlan.endPoint.itemId !==
+                          dynamicThreadPlan.startPoint?.itemId && (
+                          <g
+                            transform={`translate(${dynamicThreadPlan.endPoint.x}, ${dynamicThreadPlan.endPoint.y})`}
+                          >
+                            <circle
+                              cx={26}
+                              cy={26}
+                              r={9}
+                              fill="#D97706"
+                              stroke="#FFFFFF"
+                              strokeWidth={2.5}
+                            />
+                            <rect
+                              x={22.8}
+                              y={22.8}
+                              width={6.4}
+                              height={6.4}
+                              rx={1.5}
+                              fill="#FFFFFF"
+                            />
+                          </g>
+                        )}
+                    </g>
+                  )}
+
                   {/* Selected Cells Highlight Overlays */}
                   {selectedCells.length > 0 && (
                     <g pointerEvents="none">
@@ -1127,21 +1438,21 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                     />
                   )}
                 </svg>
+                </div>
               </div>
             </div>
           </div>
-          </div>
         </div>
-      </div>
 
-      {/* Bottom Right Floating Zoom Controls */}
-      <div
-        onContextMenu={(e) => e.stopPropagation()}
-        className="absolute bottom-20 right-3 lg:bottom-4 lg:right-4 flex items-center gap-1 bg-white rounded-xl p-1 shadow-md"
-      >
+        {/* Top Left Floating Zoom Controls (Desktop / Tablet only; Mobile uses TopToolbar row) */}
+        <div
+          onContextMenu={(e) => e.stopPropagation()}
+          data-testid="zoom-controls"
+          className="hidden md:flex absolute top-3 left-3 z-10 items-center gap-1 bg-white rounded-xl p-1 shadow-md"
+        >
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.max(50, z - 15))}
+          onClick={() => onChangeZoom((z) => Math.max(minZoom, z - 15))}
           aria-label="Dézoomer"
           className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
         >
@@ -1152,7 +1463,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         </span>
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.min(180, z + 15))}
+          onClick={() => onChangeZoom((z) => Math.min(maxZoom, z + 15))}
           aria-label="Zoomer"
           className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
         >
@@ -1160,7 +1471,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setZoom(100)}
+          onClick={() => onChangeZoom(100)}
           aria-label="Réinitialiser le zoom à 100%"
           className="p-1.5 rounded text-[#475569] hover:bg-[#F5F6F8] hover:text-[#14181F]"
           title="Ajuster à 100%"
@@ -1170,7 +1481,7 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         <div className="w-px h-4 bg-[#E2E8F0] mx-0.5" aria-hidden="true" />
         <button
           type="button"
-          onClick={() => setIsPanMode((v) => !v)}
+          onClick={onTogglePanMode}
           aria-pressed={isPanMode}
           aria-label="Déplacer la vue (Main)"
           title="Déplacer la vue (Clic droit + clic gauche, ou Espace + glisser)"
@@ -1182,40 +1493,46 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
         >
           <Hand className="w-3.5 h-3.5" />
         </button>
+        </div>
       </div>
 
       {/* Right-Click Floating Tool Palette */}
-      {contextPalette && (
-        <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={(e) => {
-              e.stopPropagation();
-              setContextPalette(null);
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              openPaletteAtClientPoint(e.clientX, e.clientY);
-            }}
-            aria-hidden="true"
-          />
-          <div
-            ref={paletteRef}
-            role="dialog"
-            aria-label="Palette d’outils"
-            data-testid="canvas-context-palette"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            style={{
-              left: `${contextPalette.x}px`,
-              top: `${contextPalette.y}px`,
-              width: `${PALETTE_WIDTH}px`,
-            }}
-            className="fixed z-50 bg-white rounded-2xl shadow-2xl p-3.5 space-y-3 select-none max-h-[calc(100vh-24px)] overflow-y-auto"
-          >
+      <AnimatePresence>
+        {contextPalette && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextPalette(null);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPaletteAtClientPoint(e.clientX, e.clientY);
+              }}
+              aria-hidden="true"
+            />
+            <motion.div
+              ref={paletteRef}
+              role="dialog"
+              aria-label="Palette d’outils"
+              data-testid="canvas-context-palette"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              initial={{ opacity: 0, scale: 0.94, y: -6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: -6 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 30 }}
+              style={{
+                left: `${contextPalette.x}px`,
+                top: `${contextPalette.y}px`,
+                width: `${PALETTE_WIDTH}px`,
+              }}
+              className="fixed z-50 bg-white rounded-2xl shadow-2xl p-3.5 space-y-3 select-none max-h-[calc(100vh-24px)] overflow-y-auto"
+            >
             {/* Header + Quick Undo/Redo */}
             <div className="flex items-center justify-between gap-2">
               <span className="font-display text-xs font-semibold text-[#14181F]">
@@ -1468,68 +1785,37 @@ export const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({
                 )}
               </div>
             )}
-          </div>
-        </>
-      )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Drag & Drop File Overlay */}
-      {isDragOver && (
-        <div className="absolute inset-0 bg-[#1D4ED8]/10 flex items-center justify-center z-30 pointer-events-none">
-          <div className="bg-white px-6 py-4 rounded-2xl shadow-xl text-center">
-            <p className="font-display text-sm font-semibold text-[#14181F]">
-              Déposez votre image ici
-            </p>
-            <p className="text-xs text-[#64748B] mt-1">
-              Formats acceptés : PNG, JPG, SVG
-            </p>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {isDragOver && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="absolute inset-0 bg-[#1D4ED8]/10 flex items-center justify-center z-30 pointer-events-none"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white px-6 py-4 rounded-2xl shadow-xl text-center"
+            >
+              <p className="font-display text-sm font-semibold text-[#14181F]">
+                Déposez votre image ici
+              </p>
+              <p className="text-xs text-[#64748B] mt-1">
+                Formats acceptés : PNG, JPG, SVG
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
-  );
-};
-
-interface InlineColorSliderProps {
-  id: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  unit: string;
-  onChange: (value: number) => void;
-  onCommit: () => void;
-}
-
-const InlineColorSlider: React.FC<InlineColorSliderProps> = ({
-  id,
-  label,
-  value,
-  min,
-  max,
-  unit,
-  onChange,
-  onCommit,
-}) => {
-  return (
-    <div className="flex items-center gap-2 min-w-0">
-      <label htmlFor={id} className="text-[11px] font-medium text-[#475569] whitespace-nowrap w-16 shrink-0">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onMouseUp={onCommit}
-        onTouchEnd={onCommit}
-        className="flex-1 min-w-0 studio-slider"
-      />
-      <span className="font-mono-num text-[11px] text-[#14181F] w-9 text-right shrink-0">
-        {value}
-        {unit}
-      </span>
-    </div>
   );
 };

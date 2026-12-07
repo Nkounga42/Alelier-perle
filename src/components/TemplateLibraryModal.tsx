@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { PatronTemplate } from '../types/studio';
 import {
@@ -28,21 +29,29 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="library-modal-title"
-      data-testid="template-library-modal"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="library-modal-title"
+          data-testid="template-library-modal"
+          onClick={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
+        >
+          <motion.div
+            onClick={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+          >
         {/* Simplified Header */}
         <div className="px-6 py-4 flex items-center justify-between gap-4">
           <h2 id="library-modal-title" className="font-display text-lg font-semibold text-[#14181F]">
@@ -77,8 +86,10 @@ export const TemplateLibraryModal: React.FC<TemplateLibraryModalProps> = ({
             ))}
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
@@ -101,11 +112,14 @@ const TemplateCard: React.FC<{
   }
 
   return (
-    <button
+    <motion.button
       type="button"
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 26 }}
       onClick={onOpen}
       data-testid={`template-card-${template.id}`}
-      className={`text-left rounded-xl p-3.5 flex flex-col gap-3 transition-all cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+      className={`text-left rounded-xl p-3.5 flex flex-col gap-3 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
         isActive
           ? 'bg-[#EFF6FF] shadow-sm ring-2 ring-[#1D4ED8]/35'
           : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/80 hover:ring-2 hover:ring-[#1D4ED8]/25'
@@ -145,6 +159,6 @@ const TemplateCard: React.FC<{
       <h4 className="font-display text-sm font-semibold text-[#14181F] group-hover:text-[#1D4ED8] transition-colors truncate px-0.5">
         {template.name}
       </h4>
-    </button>
+    </motion.button>
   );
 };

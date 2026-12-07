@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Download, X } from 'lucide-react';
 import {
   ExportFormat,
@@ -33,8 +34,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const dims = getExportDimensions(resolution, gridCols, gridRows);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -60,16 +59,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="export-modal-title"
-      className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="export-modal-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
+        >
+          <motion.form
+            onSubmit={handleSubmit}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+          >
         <div className="px-6 py-4 flex items-center justify-between">
           <div>
             <h2 id="export-modal-title" className="font-display text-base font-semibold text-[#14181F]">
@@ -219,7 +228,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <span>{isExporting ? 'Préparation…' : `Télécharger (${format.toUpperCase()})`}</span>
           </button>
         </div>
-      </form>
-    </div>
+      </motion.form>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

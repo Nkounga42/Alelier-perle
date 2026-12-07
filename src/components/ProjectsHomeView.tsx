@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ClipboardCopy,
@@ -393,32 +394,37 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
       </main>
 
       {/* Project Context Menu Overlay */}
-      {contextMenu && (
-        <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={(e) => {
-              e.stopPropagation();
-              setContextMenu(null);
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setContextMenu(null);
-            }}
-            aria-hidden="true"
-          />
-          <div
-            role="menu"
-            aria-label={`Actions pour ${contextMenu.entry.name}`}
-            data-testid="project-context-menu"
-            style={{
-              left: `${contextMenu.x}px`,
-              top: `${contextMenu.y}px`,
-              width: `${CONTEXT_MENU_WIDTH}px`,
-            }}
-            className="fixed z-50 bg-white rounded-xl shadow-xl py-1.5 text-xs text-[#14181F]"
-          >
+      <AnimatePresence>
+        {contextMenu && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu(null);
+              }}
+              aria-hidden="true"
+            />
+            <motion.div
+              role="menu"
+              aria-label={`Actions pour ${contextMenu.entry.name}`}
+              data-testid="project-context-menu"
+              initial={{ opacity: 0, scale: 0.94, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: -4 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 30 }}
+              style={{
+                left: `${contextMenu.x}px`,
+                top: `${contextMenu.y}px`,
+                width: `${CONTEXT_MENU_WIDTH}px`,
+              }}
+              className="fixed z-50 bg-white rounded-xl shadow-xl py-1.5 text-xs text-[#14181F]"
+            >
             <button
               type="button"
               role="menuitem"
@@ -492,24 +498,34 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Supprimer</span>
             </button>
-          </div>
+          </motion.div>
         </>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Rename Project Modal */}
-      {renameTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4"
-          onClick={() => setRenameTarget(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="rename-project-title"
-            data-testid="rename-project-modal"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden"
+      <AnimatePresence>
+        {renameTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4"
+            onClick={() => setRenameTarget(null)}
           >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="rename-project-title"
+              data-testid="rename-project-modal"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden"
+            >
             <div className="px-5 pt-5 pb-2 flex items-center justify-between">
               <h2
                 id="rename-project-title"
@@ -573,24 +589,34 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Share Project Modal */}
-      {shareTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4"
-          onClick={() => setShareTarget(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="share-project-title"
-            data-testid="share-project-modal"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden"
+      <AnimatePresence>
+        {shareTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4"
+            onClick={() => setShareTarget(null)}
           >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="share-project-title"
+              data-testid="share-project-modal"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden"
+            >
             <div className="px-5 pt-5 pb-2 flex items-center justify-between">
               <h2
                 id="share-project-title"
@@ -665,9 +691,10 @@ export const ProjectsHomeView: React.FC<ProjectsHomeViewProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
@@ -691,11 +718,14 @@ const ProjectCard: React.FC<ProjectItemCardProps> = ({
   const dateLabel = formatUpdatedDate(entry.updatedAt);
 
   return (
-    <article
+    <motion.article
       data-testid={`project-card-${entry.id}`}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.99 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
       onClick={onOpen}
       onContextMenu={onContextMenu}
-      className="bg-white rounded-xl overflow-hidden shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex flex-col cursor-pointer group"
+      className="bg-white rounded-xl overflow-hidden shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-shadow flex flex-col cursor-pointer group"
     >
       {/* SVG Preview Thumbnail */}
       <div className="w-full h-28 sm:h-48 bg-[#F8FAFC] p-2.5 sm:p-4 flex items-center justify-center">
@@ -747,7 +777,7 @@ const ProjectCard: React.FC<ProjectItemCardProps> = ({
           </button>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 };
 
@@ -762,11 +792,14 @@ const ProjectListItem: React.FC<ProjectItemCardProps> = ({
   const dateLabel = formatUpdatedDate(entry.updatedAt);
 
   return (
-    <article
+    <motion.article
       data-testid={`project-row-${entry.id}`}
+      whileHover={{ y: -1 }}
+      whileTap={{ scale: 0.995 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
       onClick={onOpen}
       onContextMenu={onContextMenu}
-      className="bg-white rounded-xl p-3 sm:p-3.5 shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-all flex items-center justify-between gap-3 sm:gap-4 cursor-pointer group"
+      className="bg-white rounded-xl p-3 sm:p-3.5 shadow-xs hover:ring-2 hover:ring-[#1D4ED8]/25 transition-shadow flex items-center justify-between gap-3 sm:gap-4 cursor-pointer group"
     >
       <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
         <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-lg bg-[#F8FAFC] p-1.5 flex items-center justify-center">
@@ -810,7 +843,7 @@ const ProjectListItem: React.FC<ProjectItemCardProps> = ({
       >
         <MoreVertical className="w-4 h-4" aria-hidden="true" />
       </button>
-    </article>
+    </motion.article>
   );
 };
 

@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { ExportModal } from './components/ExportModal';
 import {
   ImageImportWizardModal,
@@ -88,6 +89,14 @@ export default function App() {
   const [activeShape, setActiveShape] = useState<ShapeKind>('circle');
   const [activeColor, setActiveColor] = useState<string>(CURATED_BEAD_PALETTE[0]);
   const [selectedCells, setSelectedCells] = useState<GridCellCoord[]>([]);
+  const [zoom, setZoom] = useState<number>(100);
+  const [isPanMode, setIsPanMode] = useState<boolean>(false);
+  const MIN_ZOOM = 50;
+  const MAX_ZOOM = 220;
+
+  useEffect(() => {
+    setIsPanMode(false);
+  }, [toolMode]);
 
   const [draftProjectMeta, setDraftProjectMeta] = useState<{
     id: string;
@@ -892,6 +901,25 @@ export default function App() {
     [showToast]
   );
 
+  const handleRenameActiveProject = useCallback(
+    (nextName: string) => {
+      const trimmed = nextName.trim();
+      if (!trimmed) return;
+      const existing = projects.find((p) => p.id === activeProjectId);
+      if (existing) {
+        setProjects((prev) => {
+          const nextList = renameProjectInList(prev, activeProjectId, trimmed);
+          saveProjectsToStorage(nextList);
+          return nextList;
+        });
+      } else {
+        setDraftProjectMeta({ id: activeProjectId, name: trimmed });
+      }
+      showToast(`Projet renommé en « ${trimmed} ».`);
+    },
+    [projects, activeProjectId, showToast]
+  );
+
   const handleCopyProject = useCallback(
     async (entry: SavedProjectEntry) => {
       const payload = buildProjectCopyPayload(entry);
@@ -1015,62 +1043,71 @@ export default function App() {
   );
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F5F6F8] text-[#14181F]">
-      {/* Hidden File Input for Image Import */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        data-testid="image-import-input"
-        tabIndex={-1}
-        aria-hidden="true"
-        accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          handleImportFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-
-      {screen === 'home' ? (
-        <ProjectsHomeView
-          projects={projects}
-          onOpenProject={handleOpenProject}
-          onNewProjectClick={() => setIsTemplatesOpen(true)}
-          onImportNewProjectClick={handleImportNewProjectClick}
-          onRenameProject={handleRenameProject}
-          onCopyProject={handleCopyProject}
-          onDuplicateProject={handleDuplicateProject}
-          onDeleteProject={handleDeleteProject}
-          onNotify={showToast}
+    <MotionConfig reducedMotion="user">
+      <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F5F6F8] text-[#14181F]">
+        {/* Hidden File Input for Image Import */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          data-testid="image-import-input"
+          tabIndex={-1}
+          aria-hidden="true"
+          accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            handleImportFiles(e.target.files);
+            e.target.value = '';
+          }}
         />
-      ) : (
-        <>
+
+        <AnimatePresence mode="wait" initial={false}>
+          {screen === 'home' ? (
+            <motion.div
+              key="screen-home"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="flex-1 flex min-h-0 overflow-hidden"
+            >
+              <ProjectsHomeView
+                projects={projects}
+                onOpenProject={handleOpenProject}
+                onNewProjectClick={() => setIsTemplatesOpen(true)}
+                onImportNewProjectClick={handleImportNewProjectClick}
+                onRenameProject={handleRenameProject}
+                onCopyProject={handleCopyProject}
+                onDuplicateProject={handleDuplicateProject}
+                onDeleteProject={handleDeleteProject}
+                onNotify={showToast}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="screen-editor"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="flex-1 flex flex-col min-h-0 overflow-hidden"
+            >
           <TopToolbar
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
-            showGrid={project.showGrid}
-            showThreads={project.showThreads}
             hasUnsavedChanges={hasUnsavedChanges}
             isProjectEmpty={isProjectEmpty}
-            activeTemplateName={activeProjectName}
+            zoom={zoom}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
+            isPanMode={isPanMode}
+            onChangeZoom={setZoom}
+            onResetZoom={() => setZoom(100)}
+            onTogglePanMode={() => setIsPanMode((v) => !v)}
             onBackToProjects={handleBackToProjectsRequest}
             onUndo={handleUndo}
             onRedo={handleRedo}
-            onToggleGrid={() =>
-              applyProjectChange(
-                (prev) => ({ ...prev, showGrid: !prev.showGrid }),
-                false
-              )
-            }
-            onToggleThreads={() =>
-              applyProjectChange(
-                (prev) => ({ ...prev, showThreads: !prev.showThreads }),
-                false
-              )
-            }
             onSaveProject={handleSaveCurrentProject}
-            onOpenExportModal={() => setIsExportOpen(true)}
             onToggleMobileRight={() => setMobileRightOpen((v) => !v)}
           />
 
@@ -1086,8 +1123,14 @@ export default function App() {
                 activeColor={activeColor}
                 canUndo={history.past.length > 0}
                 canRedo={history.future.length > 0}
+                zoom={zoom}
+                minZoom={MIN_ZOOM}
+                maxZoom={MAX_ZOOM}
+                isPanMode={isPanMode}
                 selectedCells={validSelectedCells}
                 selectedItems={selectedItems}
+                onChangeZoom={setZoom}
+                onTogglePanMode={() => setIsPanMode((v) => !v)}
                 onChangeToolMode={setToolMode}
                 onSelectShape={(shape) => {
                   setActiveShape(shape);
@@ -1138,6 +1181,7 @@ export default function App() {
             {/* Desktop Right Inspector */}
             <div className="hidden lg:flex h-full">
               <InspectorPanel
+                projectName={activeProjectName}
                 selectedCells={validSelectedCells}
                 selectedItems={selectedItems}
                 backgroundColor={project.backgroundColor}
@@ -1145,7 +1189,9 @@ export default function App() {
                 gridRows={project.gridRows}
                 activeCellCount={activeCellCount}
                 template={activeTemplate}
+                showGrid={project.showGrid}
                 showThreads={project.showThreads}
+                onRenameProject={handleRenameActiveProject}
                 onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
                 onUpdateItem={handleUpdateItem}
                 onUpdateSelectedItems={handleUpdateSelectedItems}
@@ -1162,6 +1208,12 @@ export default function App() {
                   )
                 }
                 onChangeGridSize={handleChangeGridSize}
+                onToggleGrid={() =>
+                  applyProjectChange(
+                    (prev) => ({ ...prev, showGrid: !prev.showGrid }),
+                    false
+                  )
+                }
                 onToggleThreads={() =>
                   applyProjectChange(
                     (prev) => ({ ...prev, showThreads: !prev.showThreads }),
@@ -1169,59 +1221,87 @@ export default function App() {
                   )
                 }
                 onOpenTemplates={() => setIsTemplatesOpen(true)}
+                onOpenExportModal={() => setIsExportOpen(true)}
               />
             </div>
 
             {/* Mobile Right Drawer */}
-            {mobileRightOpen && (
-              <div className="fixed inset-0 z-40 flex justify-end lg:hidden bg-[#0F172A]/40">
-                <div
-                  className="flex-1"
-                  onClick={() => setMobileRightOpen(false)}
-                  aria-hidden="true"
-                />
-                <InspectorPanel
-                  selectedCells={validSelectedCells}
-                  selectedItems={selectedItems}
-                  backgroundColor={project.backgroundColor}
-                  gridCols={project.gridCols}
-                  gridRows={project.gridRows}
-                  activeCellCount={activeCellCount}
-                  template={activeTemplate}
-                  showThreads={project.showThreads}
-                  onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
-                  onUpdateItem={handleUpdateItem}
-                  onUpdateSelectedItems={handleUpdateSelectedItems}
-                  onMoveSelectedByDelta={handleMoveSelectedByDelta}
-                  onFillSelectedCells={handleFillSelectedCells}
-                  onDeleteSelectedItems={handleDeleteSelectedItems}
-                  onClearSelection={handleClearSelection}
-                  onCommitHistory={handleCommitHistory}
-                  onDeleteItem={handleDeleteItem}
-                  onChangeBackground={(color) =>
-                    applyProjectChange(
-                      (prev) => ({ ...prev, backgroundColor: color }),
-                      true
-                    )
-                  }
-                  onChangeGridSize={handleChangeGridSize}
-                  onToggleThreads={() =>
-                    applyProjectChange(
-                      (prev) => ({ ...prev, showThreads: !prev.showThreads }),
-                      false
-                    )
-                  }
-                  onOpenTemplates={() => {
-                    setMobileRightOpen(false);
-                    setIsTemplatesOpen(true);
-                  }}
-                  onCloseMobile={() => setMobileRightOpen(false)}
-                />
-              </div>
-            )}
+            <AnimatePresence>
+              {mobileRightOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="fixed inset-0 z-40 flex justify-end lg:hidden bg-[#0F172A]/40"
+                >
+                  <div
+                    className="flex-1"
+                    onClick={() => setMobileRightOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <motion.div
+                    initial={{ x: '100%' }}
+                    animate={{ x: 0 }}
+                    exit={{ x: '100%' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+                    className="h-full flex"
+                  >
+                    <InspectorPanel
+                      projectName={activeProjectName}
+                      selectedCells={validSelectedCells}
+                      selectedItems={selectedItems}
+                      backgroundColor={project.backgroundColor}
+                      gridCols={project.gridCols}
+                      gridRows={project.gridRows}
+                      activeCellCount={activeCellCount}
+                      template={activeTemplate}
+                      showGrid={project.showGrid}
+                      showThreads={project.showThreads}
+                      onRenameProject={handleRenameActiveProject}
+                      onAttemptPlacementUpdate={handleAttemptPlacementUpdate}
+                      onUpdateItem={handleUpdateItem}
+                      onUpdateSelectedItems={handleUpdateSelectedItems}
+                      onMoveSelectedByDelta={handleMoveSelectedByDelta}
+                      onFillSelectedCells={handleFillSelectedCells}
+                      onDeleteSelectedItems={handleDeleteSelectedItems}
+                      onClearSelection={handleClearSelection}
+                      onCommitHistory={handleCommitHistory}
+                      onDeleteItem={handleDeleteItem}
+                      onChangeBackground={(color) =>
+                        applyProjectChange(
+                          (prev) => ({ ...prev, backgroundColor: color }),
+                          true
+                        )
+                      }
+                      onChangeGridSize={handleChangeGridSize}
+                      onToggleGrid={() =>
+                        applyProjectChange(
+                          (prev) => ({ ...prev, showGrid: !prev.showGrid }),
+                          false
+                        )
+                      }
+                      onToggleThreads={() =>
+                        applyProjectChange(
+                          (prev) => ({ ...prev, showThreads: !prev.showThreads }),
+                          false
+                        )
+                      }
+                      onOpenTemplates={() => {
+                        setMobileRightOpen(false);
+                        setIsTemplatesOpen(true);
+                      }}
+                      onOpenExportModal={() => setIsExportOpen(true)}
+                      onCloseMobile={() => setMobileRightOpen(false)}
+                    />
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-        </>
-      )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
       {/* Modals */}
       <TemplateLibraryModal
@@ -1272,15 +1352,23 @@ export default function App() {
       />
 
       {/* Feedback Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-50 bg-[#14181F] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg whitespace-nowrap max-w-[90vw] truncate"
-        >
-          {toastMessage}
-        </div>
-      )}
-    </div>
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key={toastMessage}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 14, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            className="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-50 bg-[#14181F] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg whitespace-nowrap max-w-[90vw] truncate"
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

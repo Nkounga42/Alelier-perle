@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 
 export interface DialOption {
   id: string;
@@ -11,6 +12,7 @@ export interface DialOption {
   unit: string;
   icon: React.ReactNode;
   onChange: (value: number) => void;
+  onCommit?: () => void;
 }
 
 interface DialSliderDeckProps {
@@ -28,12 +30,14 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
   options,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(options[0]?.id ?? '');
+  const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{
     startX: number;
     startValue: number;
     min: number;
     max: number;
     onChange: (value: number) => void;
+    onCommit?: () => void;
   } | null>(null);
 
   if (options.length === 0) return null;
@@ -50,12 +54,14 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
   const handleRulerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
     dragRef.current = {
       startX: e.clientX,
       startValue: activeOption.value,
       min: activeOption.min,
       max: activeOption.max,
       onChange: activeOption.onChange,
+      onCommit: activeOption.onCommit,
     };
   };
 
@@ -70,11 +76,14 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
   };
 
   const handleRulerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
+    const drag = dragRef.current;
+    if (!drag) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     dragRef.current = null;
+    setIsDragging(false);
+    drag.onCommit?.();
   };
 
   const handleRulerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -84,17 +93,21 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
       activeOption.onChange(
         Math.min(activeOption.max, activeOption.value + step)
       );
+      activeOption.onCommit?.();
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       e.preventDefault();
       activeOption.onChange(
         Math.max(activeOption.min, activeOption.value - step)
       );
+      activeOption.onCommit?.();
     } else if (e.key === 'Home') {
       e.preventDefault();
       activeOption.onChange(activeOption.min);
+      activeOption.onCommit?.();
     } else if (e.key === 'End') {
       e.preventDefault();
       activeOption.onChange(activeOption.max);
+      activeOption.onCommit?.();
     }
   };
 
@@ -113,9 +126,11 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
           const dashOffset = RING_CIRCUMFERENCE * (1 - ratio);
 
           return (
-            <button
+            <motion.button
               key={opt.id}
               type="button"
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 28 }}
               onClick={() => setSelectedId(opt.id)}
               aria-pressed={isActive}
               aria-label={`${opt.label} (${opt.value}${opt.unit})`}
@@ -142,7 +157,7 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
                     strokeWidth="2.2"
                   />
                   {(isActive || isModified) && (
-                    <circle
+                    <motion.circle
                       cx="22"
                       cy="22"
                       r={RING_RADIUS}
@@ -151,7 +166,13 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
                       strokeWidth="2.4"
                       strokeLinecap="round"
                       strokeDasharray={RING_CIRCUMFERENCE}
-                      strokeDashoffset={dashOffset}
+                      initial={false}
+                      animate={{ strokeDashoffset: dashOffset }}
+                      transition={
+                        isDragging
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 420, damping: 32 }
+                      }
                       transform="rotate(-90 22 22)"
                     />
                   )}
@@ -181,7 +202,7 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
               >
                 {opt.shortLabel}
               </span>
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -217,13 +238,17 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
           className="relative h-9 w-full overflow-hidden select-none touch-none cursor-ew-resize focus-visible:outline-2 focus-visible:outline-[#1D4ED8] rounded-md"
         >
           {/* Moving Tick Lines Track */}
-          <div
+          <motion.div
             aria-hidden="true"
             className="absolute bottom-0 left-1/2 flex items-end justify-between pointer-events-none"
-            style={{
-              width: `${RULER_TRACK_PX}px`,
-              transform: `translateX(${-pct}%)`,
-            }}
+            style={{ width: `${RULER_TRACK_PX}px` }}
+            initial={false}
+            animate={{ x: `${-pct}%` }}
+            transition={
+              isDragging
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 460, damping: 36 }
+            }
           >
             {Array.from({ length: RULER_TICK_COUNT }, (_, idx) => {
               const isCenterLine = idx === Math.floor(RULER_TICK_COUNT / 2);
@@ -241,7 +266,7 @@ export const DialSliderDeck: React.FC<DialSliderDeckProps> = ({
                 />
               );
             })}
-          </div>
+          </motion.div>
 
           {/* Left & Right Soft Edge Fades */}
           <div

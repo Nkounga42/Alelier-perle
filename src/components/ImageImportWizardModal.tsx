@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDownToLine,
   ArrowLeft,
+  ArrowLeftToLine,
   ArrowRight,
   ArrowRightToLine,
+  ArrowUpToLine,
   Check,
   Columns3,
   Contrast,
@@ -480,49 +483,62 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
         </button>
       </div>
 
-      <WizardSlider
-        id={`${idPrefix}-crop-x`}
-        label="Bord gauche"
-        value={Math.round(crop.x * 100)}
-        min={0}
-        max={Math.max(0, Math.round((1 - crop.width) * 100))}
-        unit="%"
-        onChange={(pct) =>
-          setCrop((c) => clampCropRect({ ...c, x: pct / 100 }))
-        }
-      />
-      <WizardSlider
-        id={`${idPrefix}-crop-y`}
-        label="Bord haut"
-        value={Math.round(crop.y * 100)}
-        min={0}
-        max={Math.max(0, Math.round((1 - crop.height) * 100))}
-        unit="%"
-        onChange={(pct) =>
-          setCrop((c) => clampCropRect({ ...c, y: pct / 100 }))
-        }
-      />
-      <WizardSlider
-        id={`${idPrefix}-crop-w`}
-        label="Largeur rognée"
-        value={Math.round(crop.width * 100)}
-        min={10}
-        max={100}
-        unit="%"
-        onChange={(pct) =>
-          setCrop((c) => clampCropRect({ ...c, width: pct / 100 }))
-        }
-      />
-      <WizardSlider
-        id={`${idPrefix}-crop-h`}
-        label="Hauteur rognée"
-        value={Math.round(crop.height * 100)}
-        min={10}
-        max={100}
-        unit="%"
-        onChange={(pct) =>
-          setCrop((c) => clampCropRect({ ...c, height: pct / 100 }))
-        }
+      <DialSliderDeck
+        idPrefix={`${idPrefix}-crop-frame`}
+        options={[
+          {
+            id: 'crop-x',
+            label: 'Bord gauche',
+            shortLabel: 'Gauche',
+            value: Math.round(crop.x * 100),
+            defaultValue: Math.round(DEFAULT_CROP_RECT.x * 100),
+            min: 0,
+            max: Math.max(0, Math.round((1 - crop.width) * 100)),
+            unit: '%',
+            icon: <ArrowLeftToLine className="w-4 h-4" aria-hidden="true" />,
+            onChange: (pct) =>
+              setCrop((c) => clampCropRect({ ...c, x: pct / 100 })),
+          },
+          {
+            id: 'crop-y',
+            label: 'Bord haut',
+            shortLabel: 'Haut',
+            value: Math.round(crop.y * 100),
+            defaultValue: Math.round(DEFAULT_CROP_RECT.y * 100),
+            min: 0,
+            max: Math.max(0, Math.round((1 - crop.height) * 100)),
+            unit: '%',
+            icon: <ArrowUpToLine className="w-4 h-4" aria-hidden="true" />,
+            onChange: (pct) =>
+              setCrop((c) => clampCropRect({ ...c, y: pct / 100 })),
+          },
+          {
+            id: 'crop-w',
+            label: 'Largeur rognée',
+            shortLabel: 'Largeur',
+            value: Math.round(crop.width * 100),
+            defaultValue: Math.round(DEFAULT_CROP_RECT.width * 100),
+            min: 10,
+            max: 100,
+            unit: '%',
+            icon: <MoveHorizontal className="w-4 h-4" aria-hidden="true" />,
+            onChange: (pct) =>
+              setCrop((c) => clampCropRect({ ...c, width: pct / 100 })),
+          },
+          {
+            id: 'crop-h',
+            label: 'Hauteur rognée',
+            shortLabel: 'Hauteur',
+            value: Math.round(crop.height * 100),
+            defaultValue: Math.round(DEFAULT_CROP_RECT.height * 100),
+            min: 10,
+            max: 100,
+            unit: '%',
+            icon: <MoveVertical className="w-4 h-4" aria-hidden="true" />,
+            onChange: (pct) =>
+              setCrop((c) => clampCropRect({ ...c, height: pct / 100 })),
+          },
+        ]}
       />
     </section>
   );
@@ -888,13 +904,21 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
   );
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-wizard-title"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
       className="fixed inset-0 z-[60] bg-[#0F172A]/60 flex items-center justify-center p-0 lg:p-5"
     >
-      <div className="bg-white rounded-none lg:rounded-2xl shadow-2xl w-full h-full lg:h-auto lg:max-w-5xl lg:max-h-[92vh] flex flex-col overflow-hidden">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 14 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+        className="bg-white rounded-none lg:rounded-2xl shadow-2xl w-full h-full lg:h-auto lg:max-w-5xl lg:max-h-[92vh] flex flex-col overflow-hidden"
+      >
         {/* Top Header + Mobile Primary Action */}
         <div className="h-14 lg:h-auto px-3 sm:px-5 lg:py-3.5 flex items-center justify-between gap-2 sm:gap-3 bg-white z-20 shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1327,27 +1351,34 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
             ref={mobileNavRef}
             className="lg:hidden absolute bottom-0 left-1/2 -translate-x-1/2 z-30 w-full sm:w-[min(560px,calc(100%-24px))] pointer-events-none flex flex-col items-center select-none"
           >
-            {mobileSheet && (
-              <div
-                role="region"
-                aria-label="Réglages de pixelisation"
-                className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[360px] max-h-[48vh] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] flex flex-col overflow-hidden"
-              >
-                <div
-                  className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 mb-1.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <div className="px-4 pb-4 pt-1 overflow-y-auto space-y-4">
-                  {mobileSheet === 'crop-format' && renderCropFormatSection()}
-                  {mobileSheet === 'crop-frame' && renderCropFrameSection('mobile')}
-                  {mobileSheet === 'pix-grid' && renderGridSizeSection('mobile')}
-                  {mobileSheet === 'pix-zone' && renderZoneSection('mobile')}
-                  {mobileSheet === 'pix-beads' && renderBeadsAndPaletteSection()}
-                  {mobileSheet === 'pix-colors' &&
-                    renderColorAdjustmentsSection('mobile')}
-                </div>
-              </div>
-            )}
+            <AnimatePresence mode="wait">
+              {mobileSheet && (
+                <motion.div
+                  key={mobileSheet}
+                  role="region"
+                  aria-label="Réglages de pixelisation"
+                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                  className="pointer-events-auto mb-2 w-[calc(100%-16px)] sm:w-[360px] max-h-[48vh] bg-white rounded-2xl shadow-[0_14px_40px_rgba(15,23,42,0.16)] flex flex-col overflow-hidden"
+                >
+                  <div
+                    className="w-9 h-1 rounded-full bg-[#CBD5E1] mx-auto mt-2.5 mb-1.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="px-4 pb-4 pt-1 overflow-y-auto space-y-4">
+                    {mobileSheet === 'crop-format' && renderCropFormatSection()}
+                    {mobileSheet === 'crop-frame' && renderCropFrameSection('mobile')}
+                    {mobileSheet === 'pix-grid' && renderGridSizeSection('mobile')}
+                    {mobileSheet === 'pix-zone' && renderZoneSection('mobile')}
+                    {mobileSheet === 'pix-beads' && renderBeadsAndPaletteSection()}
+                    {mobileSheet === 'pix-colors' &&
+                      renderColorAdjustmentsSection('mobile')}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {step === 'crop' ? (
               <nav
@@ -1575,48 +1606,7 @@ export const ImageImportWizardModal: React.FC<ImageImportWizardModalProps> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
-
-interface WizardSliderProps {
-  id: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  unit: string;
-  onChange: (value: number) => void;
-}
-
-const WizardSlider: React.FC<WizardSliderProps> = ({
-  id,
-  label,
-  value,
-  min,
-  max,
-  unit,
-  onChange,
-}) => (
-  <div className="space-y-1">
-    <div className="flex items-center justify-between">
-      <label htmlFor={id} className="text-xs font-medium text-[#334155]">
-        {label}
-      </label>
-      <span className="font-mono-num text-[11px] font-medium text-[#14181F]">
-        {value}
-        {unit}
-      </span>
-    </div>
-    <input
-      id={id}
-      type="range"
-      min={min}
-      max={max}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full studio-slider"
-    />
-  </div>
-);

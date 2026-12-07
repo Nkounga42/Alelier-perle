@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   areAdjustmentsDefault,
   buildColorFilterString,
+  buildDynamicThreadPlan,
   buildProjectCopyPayload,
   buildSeedProjects,
   canPlaceBeadItem,
@@ -24,6 +25,7 @@ import {
   getExportDimensions,
   getExportQualityValue,
   getItemsInSelectedCells,
+  getNextToolMode,
   getShapeSvgPath,
   INITIAL_PROJECT_STATE,
   isPatronCellActive,
@@ -472,4 +474,40 @@ test('resolveToolShortcutFromKey maps letter and digit shortcuts safely without 
   assert.equal(resolveToolShortcutFromKey('b', { altKey: true }), null);
   assert.equal(resolveToolShortcutFromKey('x'), null);
 });
+
+test('getNextToolMode cycles cleanly through Poser -> Peindre -> Sélection -> Gomme', () => {
+  assert.equal(getNextToolMode('draw'), 'paint');
+  assert.equal(getNextToolMode('paint'), 'select');
+  assert.equal(getNextToolMode('select'), 'erase');
+  assert.equal(getNextToolMode('erase'), 'draw');
+});
+
+test('buildDynamicThreadPlan dynamically connects placed beads and bridges clusters', () => {
+  assert.equal(buildDynamicThreadPlan([]).guideSteps.length, 0);
+  assert.equal(buildDynamicThreadPlan([]).startPoint, null);
+
+  const single = [createBeadItem('circle', '#1E3A8A', 2, 2)];
+  const singlePlan = buildDynamicThreadPlan(single);
+  assert.ok(singlePlan.startPoint !== null);
+  assert.equal(singlePlan.endPoint, null);
+  assert.equal(singlePlan.structuralLinks.length, 0);
+
+  // Adjacent L-shape: (2,2) -> (3,2) -> (3,3)
+  const b1 = createBeadItem('circle', '#1E3A8A', 2, 2);
+  const b2 = createBeadItem('circle', '#1E3A8A', 3, 2);
+  const b3 = createBeadItem('circle', '#1E3A8A', 3, 3);
+  const connectedPlan = buildDynamicThreadPlan([b1, b2, b3]);
+  assert.equal(connectedPlan.structuralLinks.length, 2);
+  assert.equal(connectedPlan.guideSteps.length, 2);
+  assert.ok(connectedPlan.guideSteps.every((s) => s.kind === 'primary'));
+  assert.equal(connectedPlan.startPoint?.itemId, b1.id);
+  assert.equal(connectedPlan.endPoint?.itemId, b3.id);
+
+  // Adding a separated cluster bridges dynamically without false orthogonal links
+  const far = createBeadItem('diamond', '#D97706', 6, 5);
+  const bridgedPlan = buildDynamicThreadPlan([b1, b2, b3, far]);
+  assert.equal(bridgedPlan.structuralLinks.length, 2);
+  assert.ok(bridgedPlan.guideSteps.some((s) => s.kind === 'bridge' && s.toId === far.id));
+});
+
 

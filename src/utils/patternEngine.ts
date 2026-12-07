@@ -1344,6 +1344,26 @@ export const TOOL_SHORTCUTS: Record<BeadToolMode, string> = {
   erase: 'G',
 };
 
+export const TOOL_CYCLE_ORDER: BeadToolMode[] = [
+  'draw',
+  'paint',
+  'select',
+  'erase',
+];
+
+export const TOOL_LABELS: Record<BeadToolMode, string> = {
+  draw: 'Poser',
+  paint: 'Peindre',
+  select: 'Sélection',
+  erase: 'Gomme',
+};
+
+export function getNextToolMode(current: BeadToolMode): BeadToolMode {
+  const idx = TOOL_CYCLE_ORDER.indexOf(current);
+  if (idx === -1) return TOOL_CYCLE_ORDER[0];
+  return TOOL_CYCLE_ORDER[(idx + 1) % TOOL_CYCLE_ORDER.length];
+}
+
 export function resolveToolShortcutFromKey(
   key: string,
   modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}
@@ -1369,4 +1389,377 @@ export function resolveToolShortcutFromKey(
       return null;
   }
 }
+
+export interface ThreadSegment {
+  id: string;
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  orientation: 'h' | 'v' | 'diag';
+}
+
+export interface ThreadGuideStep {
+  id: string;
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: 'primary' | 'return' | 'bridge';
+}
+
+export interface DynamicThreadPlan {
+  structuralLinks: ThreadSegment[];
+  guideSteps: ThreadGuideStep[];
+  startPoint: { x: number; y: number; itemId: string } | null;
+  endPoint: { x: number; y: number; itemId: string } | null;
+}
+
+interface BeadNode {
+  item: BeadItem;
+  cx: number;
+  cy: number;
+}
+
+function findShortestNodePath(
+  startId: string,
+  targetSet: Set<string>,
+  adjMap: Map<string, string[]>
+): string[] | null {
+  const queue: string[] = [startId];
+  const parent = new Map<string, string | null>();
+  parent.set(startId, null);
+
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur !== startId && targetSet.has(cur)) {
+      const path: string[] = [];
+      let trace: string | null = cur;
+      while (trace !== null) {
+        path.push(trace);
+        trace = parent.get(trace) ?? null;
+      }
+      path.reverse();
+      return path;
+    }
+
+    const neighbors = adjMap.get(cur) ?? [];
+    for (const nb of neighbors) {
+      if (!parent.has(nb)) {
+        parent.set(nb, cur);
+        queue.push(nb);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Dynamically computes how to thread placed beads together:
+ * - structuralLinks: every orthogonal join between adjacent placed beads
+ * - guideSteps: continuous weaving order ('primary' forward passes, 'return'
+ *   pass-throughs along already-threaded beads, and 'bridge' lines joining
+ *   separated bead clusters)
+ */
+export function buildDynamicThreadPlan(
+  items: BeadItem[],
+  cellSize = 100
+): DynamicThreadPlan {
+  if (items.length === 0) {
+    return {
+      structuralLinks: [],
+      guideSteps: [],
+      startPoint: null,
+      endPoint: null,
+    };
+  }
+
+  const nodeMap = new Map<string, BeadNode>();
+  const cellOwner = new Map<string, BeadItem>();
+
+  for (const item of items) {
+    const cx = (item.col - 1 + item.colSpan / 2) * cellSize;
+    const cy = (item.row - 1 + item.rowSpan / 2) * cellSize;
+    nodeMap.set(item.id, { item, cx, cy });
+    for (let r = item.row; r < item.row + item.rowSpan; r++) {
+      for (let c = item.col; c < item.col + item.colSpan; c++) {
+        cellOwner.set(`${c}-${r}`, item);
+      }
+    }
+  }
+
+  const structuralLinks: ThreadSegment[] = [];
+  const adjMap = new Map<string, string[]>();
+  const seenEdgePairs = new Set<string>();
+
+  for (const item of items) {
+    adjMap.set(item.id, []);
+  }
+
+  const addOrthogonalEdge = (a: BeadItem, b: BeadItem, orientation: 'h' | 'v') => {
+    if (a.id === b.id) return;
+    const pairKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+    if (seenEdgePairs.has(pairKey)) return;
+    seenEdgePairs.add(pairKey);
+
+    const nodeA = nodeMap.get(a.id)!;
+    const nodeB = nodeMap.get(b.id)!;
+    adjMap.get(a.id)!.push(b.id);
+    adjMap.get(b.id)!.push(a.id);
+
+    structuralLinks.push({
+      id: `link-${pairKey}`,
+      fromId: a.id,
+      toId: b.id,
+      x1: nodeA.cx,
+      y1: nodeA.cy,
+      x2: nodeB.cx,
+      y2: nodeB.cy,
+      orientation,
+    });
+  };
+
+  for (const item of items) {
+    for (let r = item.row; r < item.row + item.rowSpan; r++) {
+      for (let c = item.col; c < item.col + item.colSpan; c++) {
+        const rightNeighbor = cellOwner.get(`${c + 1}-${r}`);
+        if (rightNeighbor) {
+          addOrthogonalEdge(item, rightNeighbor, 'h');
+        }
+        const bottomNeighbor = cellOwner.get(`${c}-${r + 1}`);
+        if (bottomNeighbor) {
+          addOrthogonalEdge(item, bottomNeighbor, 'v');
+        }
+      }
+    }
+  }
+
+  // Sort nodes top-to-bottom, left-to-right so traversal starts naturally at top-left
+  const sortedNodes = Array.from(nodeMap.values()).sort((a, b) =>
+    a.item.row !== b.item.row ? a.item.row - b.item.row : a.item.col - b.item.col
+  );
+
+  // Partition into 4-connected bead components
+  const visitedComponent = new Set<string>();
+  const components: BeadNode[][] = [];
+
+  for (const seed of sortedNodes) {
+    if (visitedComponent.has(seed.item.id)) continue;
+    const comp: BeadNode[] = [];
+    const stack = [seed.item.id];
+    visitedComponent.add(seed.item.id);
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      const node = nodeMap.get(id)!;
+      comp.push(node);
+      for (const nb of adjMap.get(id) ?? []) {
+        if (!visitedComponent.has(nb)) {
+          visitedComponent.add(nb);
+          stack.push(nb);
+        }
+      }
+    }
+    comp.sort((a, b) =>
+      a.item.row !== b.item.row ? a.item.row - b.item.row : a.item.col - b.item.col
+    );
+    components.push(comp);
+  }
+
+  const guideSteps: ThreadGuideStep[] = [];
+  const traversedDirected = new Set<string>();
+  const componentTrails: Array<{ start: BeadNode; end: BeadNode; nodes: BeadNode[] }> = [];
+
+  for (const comp of components) {
+    const startNode = comp[0];
+    const unvisited = new Set(comp.map((n) => n.item.id));
+    unvisited.delete(startNode.item.id);
+
+    let current = startNode;
+    let preferredDirX = 1;
+    const trailNodes: BeadNode[] = [startNode];
+
+    while (unvisited.size > 0) {
+      const unvisitedNeighbors = (adjMap.get(current.item.id) ?? []).filter((id) =>
+        unvisited.has(id)
+      );
+
+      if (unvisitedNeighbors.length > 0) {
+        // Choose next adjacent bead: prefer corners/stubs (fewer unvisited neighbors)
+        // and continue along the current row direction before stepping down/up.
+        unvisitedNeighbors.sort((idA, idB) => {
+          const nA = nodeMap.get(idA)!;
+          const nB = nodeMap.get(idB)!;
+
+          const degA = (adjMap.get(idA) ?? []).filter((x) => unvisited.has(x)).length;
+          const degB = (adjMap.get(idB) ?? []).filter((x) => unvisited.has(x)).length;
+          if (degA !== degB) return degA - degB;
+
+          const sameRowA = nA.item.row === current.item.row ? 0 : 1;
+          const sameRowB = nB.item.row === current.item.row ? 0 : 1;
+          if (sameRowA !== sameRowB) return sameRowA - sameRowB;
+
+          if (sameRowA === 0) {
+            const dirMatchA =
+              Math.sign(nA.item.col - current.item.col) === preferredDirX ? 0 : 1;
+            const dirMatchB =
+              Math.sign(nB.item.col - current.item.col) === preferredDirX ? 0 : 1;
+            if (dirMatchA !== dirMatchB) return dirMatchA - dirMatchB;
+          }
+
+          return nA.item.row !== nB.item.row
+            ? nA.item.row - nB.item.row
+            : nA.item.col - nB.item.col;
+        });
+
+        const nextNode = nodeMap.get(unvisitedNeighbors[0])!;
+        if (nextNode.item.row !== current.item.row) {
+          preferredDirX = nextNode.item.col >= current.item.col ? -1 : 1;
+        } else {
+          const stepSign = Math.sign(nextNode.item.col - current.item.col);
+          if (stepSign !== 0) preferredDirX = stepSign;
+        }
+
+        const dirKey = `${current.item.id}->${nextNode.item.id}`;
+        const revKey = `${nextNode.item.id}->${current.item.id}`;
+        const isReturn = traversedDirected.has(dirKey) || traversedDirected.has(revKey);
+        traversedDirected.add(dirKey);
+
+        guideSteps.push({
+          id: `step-${guideSteps.length}-${current.item.id}-${nextNode.item.id}`,
+          fromId: current.item.id,
+          toId: nextNode.item.id,
+          x1: current.cx,
+          y1: current.cy,
+          x2: nextNode.cx,
+          y2: nextNode.cy,
+          kind: isReturn ? 'return' : 'primary',
+        });
+
+        unvisited.delete(nextNode.item.id);
+        current = nextNode;
+        trailNodes.push(nextNode);
+      } else {
+        // Dead-end: pass thread back through already-placed beads to nearest unvisited bead
+        const path = findShortestNodePath(current.item.id, unvisited, adjMap);
+        if (!path || path.length < 2) break;
+
+        for (let i = 0; i < path.length - 1; i++) {
+          const fromNode = nodeMap.get(path[i])!;
+          const toNode = nodeMap.get(path[i + 1])!;
+          const isFinalNewHop = i === path.length - 2;
+          const dirKey = `${fromNode.item.id}->${toNode.item.id}`;
+          const revKey = `${toNode.item.id}->${fromNode.item.id}`;
+          const alreadyUsed = traversedDirected.has(dirKey) || traversedDirected.has(revKey);
+          traversedDirected.add(dirKey);
+
+          guideSteps.push({
+            id: `step-${guideSteps.length}-${fromNode.item.id}-${toNode.item.id}`,
+            fromId: fromNode.item.id,
+            toId: toNode.item.id,
+            x1: fromNode.cx,
+            y1: fromNode.cy,
+            x2: toNode.cx,
+            y2: toNode.cy,
+            kind: !isFinalNewHop || alreadyUsed ? 'return' : 'primary',
+          });
+
+          if (toNode.item.row !== fromNode.item.row) {
+            preferredDirX = toNode.item.col >= fromNode.item.col ? -1 : 1;
+          }
+          current = toNode;
+          unvisited.delete(toNode.item.id);
+          trailNodes.push(toNode);
+        }
+      }
+    }
+
+    componentTrails.push({
+      start: startNode,
+      end: current,
+      nodes: trailNodes,
+    });
+  }
+
+  // If multiple separated clusters exist, join them via closest bead bridges
+  if (componentTrails.length > 1) {
+    if (componentTrails.length <= 120) {
+      const connected = new Set<number>([0]);
+      while (connected.size < componentTrails.length) {
+        let bestDist = Infinity;
+        let bestTargetIdx = -1;
+        let bestFromNode: BeadNode | null = null;
+        let bestToNode: BeadNode | null = null;
+
+        for (const fromIdx of connected) {
+          for (let toIdx = 0; toIdx < componentTrails.length; toIdx++) {
+            if (connected.has(toIdx)) continue;
+            for (const u of componentTrails[fromIdx].nodes) {
+              for (const v of componentTrails[toIdx].nodes) {
+                const d = (u.cx - v.cx) * (u.cx - v.cx) + (u.cy - v.cy) * (u.cy - v.cy);
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestTargetIdx = toIdx;
+                  bestFromNode = u;
+                  bestToNode = v;
+                }
+              }
+            }
+          }
+        }
+
+        if (bestTargetIdx === -1 || !bestFromNode || !bestToNode) break;
+        connected.add(bestTargetIdx);
+        guideSteps.push({
+          id: `bridge-${guideSteps.length}-${bestFromNode.item.id}-${bestToNode.item.id}`,
+          fromId: bestFromNode.item.id,
+          toId: bestToNode.item.id,
+          x1: bestFromNode.cx,
+          y1: bestFromNode.cy,
+          x2: bestToNode.cx,
+          y2: bestToNode.cy,
+          kind: 'bridge',
+        });
+      }
+    } else {
+      for (let i = 0; i < componentTrails.length - 1; i++) {
+        const u = componentTrails[i].end;
+        const v = componentTrails[i + 1].start;
+        guideSteps.push({
+          id: `bridge-${guideSteps.length}-${u.item.id}-${v.item.id}`,
+          fromId: u.item.id,
+          toId: v.item.id,
+          x1: u.cx,
+          y1: u.cy,
+          x2: v.cx,
+          y2: v.cy,
+          kind: 'bridge',
+        });
+      }
+    }
+  }
+
+  const firstStart = componentTrails[0]?.start ?? sortedNodes[0];
+  const lastEnd =
+    guideSteps.length > 0
+      ? nodeMap.get(guideSteps[guideSteps.length - 1].toId) ?? componentTrails[componentTrails.length - 1].end
+      : componentTrails[componentTrails.length - 1].end;
+
+  return {
+    structuralLinks,
+    guideSteps,
+    startPoint: firstStart
+      ? { x: firstStart.cx, y: firstStart.cy, itemId: firstStart.item.id }
+      : null,
+    endPoint:
+      items.length >= 2 && lastEnd
+        ? { x: lastEnd.cx, y: lastEnd.cy, itemId: lastEnd.item.id }
+        : null,
+  };
+}
+
 
